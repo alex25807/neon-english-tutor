@@ -8,7 +8,7 @@ import QuestPlayer from "./components/QuestPlayer";
 import SettingsModal from "./components/SettingsModal";
 import { Confetti, Modal, NeonButton, ToastHost } from "./components/ui";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
-import { applyQuestFinish, buyExtraHeart, checkAchievements, dueWords, EXTRA_HEART_COST, xpToReachLevel } from "./game/engine";
+import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, xpToReachLevel } from "./game/engine";
 import { parseHash, writeHash } from "./game/hash";
 import { stopSpeaking } from "./game/speech";
 import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
@@ -124,6 +124,16 @@ export default function App() {
     setState(next);
     pushToast({ title: "Сердце в запасе!", desc: "Сработает в следующем квесте", tone: "gold" });
   };
+  const claimChest = () => {
+    const next = claimDailyChest(state);
+    if (!next) {
+      pushToast({ title: "Сундук уже открыт", desc: "Завтра будет новый!", tone: "cyan" });
+      return;
+    }
+    setState(next);
+    pushToast({ title: "Ежедневный сундук!", desc: `+${DAILY_CHEST_COINS} вольтов за серию`, tone: "gold" });
+  };
+  const chestReady = canClaimDailyChest(state);
   const speakSuccess = (stars: 2 | 3) => {
     const drafted: GameState = { ...state, speakDone: state.speakDone + 1, xp: state.xp + (stars === 3 ? 4 : 2), coins: state.coins + (stars === 3 ? 1 : 0) };
     const unlocked = checkAchievements(drafted);
@@ -146,9 +156,9 @@ export default function App() {
         <>
           <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} />
           <main className="relative z-10">
-            {tab === "map" && <QuestMap state={state} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onLocked={(msg: string) => pushToast({ title: "Заперто!", desc: msg, tone: "pink" })} />}
+            {tab === "map" && <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onLocked={(msg: string) => pushToast({ title: "Заперто!", desc: msg, tone: "pink" })} />}
             {tab === "chat" && <ChatPanel state={state} onAppend={(msgs: ChatMsg[]) => setState((s: GameState) => ({ ...s, chat: [...s.chat, ...msgs].slice(-120) }))} onToast={pushToast} onSpeakSuccess={speakSuccess} />}
-            {tab === "progress" && <ProgressTab state={state} onBuyHeart={buyHeart} />}
+            {tab === "progress" && <ProgressTab state={state} chestReady={chestReady} onClaimChest={claimChest} onBuyHeart={buyHeart} />}
           </main>
         </>
       ) : (

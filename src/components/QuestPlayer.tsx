@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { VOLT_INTRO_LINES, VOLT_OOPS, VOLT_PRAISE } from "../game/content";
 import { buildQuestRun, buildReviewRun, matchStepResults, questStartHearts, shuffle } from "../game/engine";
+import { stepWhy } from "../game/why";
 import { pickBestHeard, speak, speechMatches, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
 import type { Exercise, FinishPayload, GameState, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
 import { IconArrowRight, IconBoss, IconCheck, IconHeart, IconMic, IconRefresh, IconSpeaker, IconX, VoltRobot } from "./icons";
@@ -32,7 +33,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   const isBoss = quest?.kind === "boss";
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<"task" | "feedback">("task");
-  const [fb, setFb] = useState<{ ok: boolean; info: string }>({ ok: true, info: "" });
+  const [fb, setFb] = useState<{ ok: boolean; info: string; why: string; example: string }>({ ok: true, info: "", why: "", example: "" });
   const [hearts, setHearts] = useState(startHearts);
   const [combo, setCombo] = useState(0);
   const [xp, setXp] = useState(0);
@@ -55,6 +56,9 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   const floatId = useRef(0);
 
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
+  const advanceTimer = useRef<number | null>(null);
+  const feedbackDone = useRef(false);
+  const failPending = useRef(false);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useEffect(() => () => stopSpeaking(), []);
 
@@ -71,6 +75,20 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   const voltSay = async (text: string, mood: Mood, enAfter?: string) => { setVolt({ text, mood }); if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(text, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (enAfter && settings.voiceOn) speak(enAfter, { rate: settings.rate, gender: settings.voiceGender }); };
   const addFloat = (val: number) => { const id = ++floatId.current; const top = (id % 4) * 26; setFloats((f) => [...f, { id, val, top }]); later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1100); };
   const advance = () => { if (idx + 1 >= run.length) setFinished("win"); else { setIdx((i) => i + 1); setPhase("task"); } };
+  const goNextFromFeedback = () => {
+    if (feedbackDone.current) return;
+    feedbackDone.current = true;
+    if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
+    if (failPending.current) { failPending.current = false; setFinished("fail"); return; }
+    advance();
+  };
+  const scheduleAdvance = (ms: number) => {
+    feedbackDone.current = false;
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    const id = window.setTimeout(() => { advanceTimer.current = null; goNextFromFeedback(); }, ms);
+    advanceTimer.current = id;
+    timers.current.push(id);
+  };
 
   const recordWordResults = (results: Record<string, boolean>, extraWrong: Word[] = []) => {
     setWordResults((p) => ({ ...p, ...results }));
@@ -100,18 +118,20 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
     else if (word) {
       recordWordResults({ [word.id]: ok }, ok ? [] : [word]);
     }
+    const why = stepWhy(ex);
     if (ok) {
       const gained = 10 + Math.min(10, combo * 2);
       setXp((v) => v + gained); setCoins((v) => v + 1);
       setCombo((c) => { const n = c + 1; setMaxCombo((m) => Math.max(m, n)); return n; });
-      setCorrect((n) => n + 1); addFloat(gained); setZap((z) => z + 1); setFb({ ok: true, info }); setPhase("feedback");
-      void voltSay(pick(VOLT_PRAISE), "happy", opts.enAfter); later(advance, 1150);
+      setCorrect((n) => n + 1); addFloat(gained); setZap((z) => z + 1); setFb({ ok: true, info, why: why.why, example: why.example }); setPhase("feedback");
+      void voltSay(pick(VOLT_PRAISE), "happy", opts.enAfter); scheduleAdvance(2400);
     } else {
       setCombo(0); setWrong((n) => n + 1);
       const nh = noHeart ? hearts : hearts - 1;
       if (!noHeart) setHearts(nh); setShake(true); later(() => setShake(false), 500);
-      setFb({ ok: false, info }); setPhase("feedback"); void voltSay(pick(VOLT_OOPS), "sad", opts.enAfter);
-      later(() => { if (nh <= 0) setFinished("fail"); else advance(); }, 1600);
+      setFb({ ok: false, info, why: why.why, example: why.example }); setPhase("feedback"); void voltSay(pick(VOLT_OOPS), "sad", opts.enAfter);
+      failPending.current = nh <= 0;
+      scheduleAdvance(2800);
     }
   };
 
@@ -138,7 +158,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   }
 
   const bossHp = run.length - correct;
-  return (<div className="fixed inset-0 z-40 bg-void/95 backdrop-blur-sm overflow-y-auto py-8 px-4"><div className="relative z-10 max-w-3xl mx-auto"><div className="flex items-center gap-3 flex-wrap"><button onClick={onExitRequest} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-hot hover:border-hot/60 flex items-center justify-center" aria-label="Выйти"><IconX className="w-4 h-4" /></button><div className="min-w-0 flex-1"><div className="font-display text-xs uppercase tracking-widest truncate" style={{ color: zone.hue }}>{quest ? (isBoss ? "Битва с боссом" : zone.title) : "Портал повторения"}</div><Bar value={(idx + (phase === "feedback" ? 1 : 0)) / run.length} tone={isBoss ? "pink" : "cyan"} h="h-2.5" className="mt-1" /></div>{combo >= 2 && <span className="anim-pop font-display text-sm text-pinky neon-pink whitespace-nowrap">Комбо x{combo}</span>}<div className="flex gap-1">{Array.from({ length: startHearts }, (_, i) => (<IconHeart key={i} className={`w-6 h-6 ${i < hearts ? "text-hot drop-shadow-[0_0_8px_rgba(255,84,112,0.9)]" : "text-white/10"}`} off={i >= hearts} />))}</div></div>{isBoss && <div className="mt-4 flex items-center gap-4 bg-[#2a0a2a]/80 border-2 border-pinky/50 rounded-2xl px-4 py-3"><div key={zap} className={zap > 0 ? "anim-zap" : ""}><IconBoss className="w-14 h-14 text-pinky drop-shadow-[0_0_14px_rgba(255,46,196,0.9)]" /></div><div className="flex-1"><div className="flex items-center justify-between"><span className="font-display text-sm text-pinky uppercase tracking-wide">{quest?.title ?? "Босс"}</span><span className="text-[10px] font-extrabold text-white/50">HP {bossHp}/{run.length}</span></div><Bar value={bossHp / run.length} tone="pink" h="h-3" className="mt-1.5" /></div></div>}<div className={`relative mt-5 bg-deep/95 border-2 border-edge rounded-3xl p-6 min-h-[380px] ${shake ? "anim-shake" : ""}`}><div className="pointer-events-none absolute right-6 top-2 z-20">{floats.map((f) => (<span key={f.id} style={{ top: f.top }} className="anim-rise absolute right-0 font-display text-xl text-goldy neon-gold whitespace-nowrap">+{f.val} XP</span>))}</div>{phase === "task" && <TaskView key={idx} ex={ex} settings={settings} judge={judge} onMatchPenalty={penalizeMatchError} addNewWord={(w) => setNewWords((nw) => (nw.some((x) => x.id === w.id) ? nw : [...nw, w]))} advanceIntro={advance} setSpeakCount={setSpeakCount} onToast={onToast} />}{phase === "feedback" && <div className={`anim-slide-up rounded-2xl border-2 p-5 ${fb.ok ? "border-limey/70 bg-limey/10" : "border-hot/70 bg-hot/10"}`}><div className="flex items-center gap-3"><span className={`w-11 h-11 rounded-full flex items-center justify-center border-2 ${fb.ok ? "bg-limey text-[#132502] border-[#d3ff8a]" : "bg-hot text-white border-[#ff9bae]"}`}>{fb.ok ? <IconCheck className="w-6 h-6" /> : <IconX className="w-5 h-5" />}</span><div><div className={`font-display text-lg uppercase ${fb.ok ? "text-limey neon-lime" : "text-hot"}`}>{fb.ok ? "Верно!" : "Ошибка!"}</div>{fb.info && <div className="text-white/85 font-extrabold text-sm mt-0.5">{fb.info}</div>}</div></div></div>}<div className="mt-6 flex items-end gap-3"><VoltRobot mood={volt.mood} className="w-14 h-14 shrink-0 anim-bobble" /><div className="relative flex-1 bg-panel border-2 border-edge rounded-2xl rounded-bl-sm px-4 py-3"><p className="text-white/90 font-bold text-sm leading-snug">{volt.text}</p><span className="absolute -bottom-2 left-6 w-3 h-3 bg-panel border-b-2 border-l-2 border-edge rotate-45" /></div></div></div></div></div>);
+  return (<div className="fixed inset-0 z-40 bg-void/95 backdrop-blur-sm overflow-y-auto py-8 px-4"><div className="relative z-10 max-w-3xl mx-auto"><div className="flex items-center gap-3 flex-wrap"><button onClick={onExitRequest} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-hot hover:border-hot/60 flex items-center justify-center" aria-label="Выйти"><IconX className="w-4 h-4" /></button><div className="min-w-0 flex-1"><div className="font-display text-xs uppercase tracking-widest truncate" style={{ color: zone.hue }}>{quest ? (isBoss ? "Битва с боссом" : zone.title) : "Портал повторения"}</div><Bar value={(idx + (phase === "feedback" ? 1 : 0)) / run.length} tone={isBoss ? "pink" : "cyan"} h="h-2.5" className="mt-1" /></div>{combo >= 2 && <span className="anim-pop font-display text-sm text-pinky neon-pink whitespace-nowrap">Комбо x{combo}</span>}<div className="flex gap-1">{Array.from({ length: startHearts }, (_, i) => (<IconHeart key={i} className={`w-6 h-6 ${i < hearts ? "text-hot drop-shadow-[0_0_8px_rgba(255,84,112,0.9)]" : "text-white/10"}`} off={i >= hearts} />))}</div></div>{isBoss && <div className="mt-4 flex items-center gap-4 bg-[#2a0a2a]/80 border-2 border-pinky/50 rounded-2xl px-4 py-3"><div key={zap} className={zap > 0 ? "anim-zap" : ""}><IconBoss className="w-14 h-14 text-pinky drop-shadow-[0_0_14px_rgba(255,46,196,0.9)]" /></div><div className="flex-1"><div className="flex items-center justify-between"><span className="font-display text-sm text-pinky uppercase tracking-wide">{quest?.title ?? "Босс"}</span><span className="text-[10px] font-extrabold text-white/50">HP {bossHp}/{run.length}</span></div><Bar value={bossHp / run.length} tone="pink" h="h-3" className="mt-1.5" /></div></div>}<div className={`relative mt-5 bg-deep/95 border-2 border-edge rounded-3xl p-6 min-h-[380px] ${shake ? "anim-shake" : ""}`}><div className="pointer-events-none absolute right-6 top-2 z-20">{floats.map((f) => (<span key={f.id} style={{ top: f.top }} className="anim-rise absolute right-0 font-display text-xl text-goldy neon-gold whitespace-nowrap">+{f.val} XP</span>))}</div>{phase === "task" && <TaskView key={idx} ex={ex} settings={settings} judge={judge} onMatchPenalty={penalizeMatchError} addNewWord={(w) => setNewWords((nw) => (nw.some((x) => x.id === w.id) ? nw : [...nw, w]))} advanceIntro={advance} setSpeakCount={setSpeakCount} onToast={onToast} />}{phase === "feedback" && <div className={`anim-slide-up rounded-2xl border-2 p-5 ${fb.ok ? "border-limey/70 bg-limey/10" : "border-hot/70 bg-hot/10"}`}><div className="flex items-center gap-3"><span className={`w-11 h-11 rounded-full flex items-center justify-center border-2 ${fb.ok ? "bg-limey text-[#132502] border-[#d3ff8a]" : "bg-hot text-white border-[#ff9bae]"}`}>{fb.ok ? <IconCheck className="w-6 h-6" /> : <IconX className="w-5 h-5" />}</span><div><div className={`font-display text-lg uppercase ${fb.ok ? "text-limey neon-lime" : "text-hot"}`}>{fb.ok ? "Верно!" : "Ошибка!"}</div>{fb.info && <div className="text-white/85 font-extrabold text-sm mt-0.5">{fb.info}</div>}</div></div>{(fb.why || fb.example) && <div className="mt-3 rounded-xl bg-panel/60 border border-edge px-3 py-2.5 text-left"><p className="text-white/90 font-bold text-sm leading-snug">{fb.why}</p>{fb.example && <p className="text-neon font-extrabold text-sm mt-1">Пример: {fb.example}</p>}</div>}<div className="mt-4"><NeonButton tone={fb.ok ? "lime" : "gold"} className="w-full" onClick={goNextFromFeedback}>Дальше <IconArrowRight className="w-4 h-4" /></NeonButton></div></div>}<div className="mt-6 flex items-end gap-3"><VoltRobot mood={volt.mood} className="w-14 h-14 shrink-0 anim-bobble" /><div className="relative flex-1 bg-panel border-2 border-edge rounded-2xl rounded-bl-sm px-4 py-3"><p className="text-white/90 font-bold text-sm leading-snug">{volt.text}</p><span className="absolute -bottom-2 left-6 w-3 h-3 bg-panel border-b-2 border-l-2 border-edge rotate-45" /></div></div></div></div></div>);
 }
 
 function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntro, setSpeakCount, onToast }: { ex: Exercise; settings: Settings; judge: (ok: boolean, opts?: JudgeOpts) => void; onMatchPenalty: () => void; addNewWord: (w: Word) => void; advanceIntro: () => void; setSpeakCount: Dispatch<SetStateAction<number>>; onToast: (t: Omit<Toast, "id">) => void }) {
@@ -150,7 +170,7 @@ function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntr
     const shown = ex.kind === "listenChoice" ? null : ex.kind === "ruToEn" ? ex.word.ru.toUpperCase() : ex.word.en;
     return (<ChoiceTask prompt={prompt} shown={shown} options={ex.options} correct={ex.kind === "ruToEn" ? ex.word.en : ex.word.ru} rate={rate} gender={gender} bigPlay={ex.kind === "listenChoice"} playText={ex.kind === "listenChoice" ? ex.word.en : undefined} onPick={(opt) => judge(opt === (ex.kind === "ruToEn" ? ex.word.en : ex.word.ru), { word: ex.word, info: `${ex.word.en} — ${ex.word.ru}`, enAfter: ex.word.en })} />);
   }
-  if (ex.kind === "gap") { const t = ex.task; return (<ChoiceTask prompt="Заполни пропуск" shown={`${t.before} ___ ${t.after}`.trim()} shownSmall options={t.options} correct={t.answer} rate={rate} gender={gender} onPick={(opt) => judge(opt === t.answer, { info: `${t.before} ${t.answer} ${t.after}`.replace(/\s+/g, " ").trim() + ` — ${t.hint}` })} />); }
+  if (ex.kind === "gap") { const t = ex.task; return (<ChoiceTask prompt="Заполни пропуск" shown={`${t.before} ___ ${t.after}`.trim()} shownSmall options={t.options} correct={t.answer} rate={rate} gender={gender} onPick={(opt) => judge(opt === t.answer, { info: `${t.before} ${t.answer} ${t.after}`.replace(/\s+/g, " ").trim() })} />); }
   if (ex.kind === "spell") return (<div className="anim-slide-up"><TaskHeader title="Собери слово из букв" sub={`Перевод: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} /><Speller word={ex.word} tiles={ex.tiles} onDone={(ok) => judge(ok, { word: ex.word, info: `${ex.word.en} — ${ex.word.ru}`, enAfter: ex.word.en })} /></div>);
   if (ex.kind === "match") return (<div className="anim-slide-up"><TaskHeader title="Соедини пары" sub="Английский + русский" /><Matcher pairs={ex.pairs} onWrongPair={onMatchPenalty} onAllMatched={(errorIds) => { const result = matchStepResults(ex.pairs, errorIds); judge(result.allCorrect, { wordResults: result.wordResults, wrongWordList: result.wrongWords, info: result.allCorrect ? "Все пары собраны!" : result.wrongWords.map((w) => `${w.en} — ${w.ru}`).join(", ") }); }} /></div>);
   if (ex.kind === "build") return (<div className="anim-slide-up"><TaskHeader title="Собери предложение" sub={`Перевод: ${ex.sentence.ru}`} rate={rate} gender={gender} enText={ex.sentence.en} /><Builder sentence={ex.sentence} tiles={ex.tiles} onDone={(ok) => judge(ok, { info: `${ex.sentence.en} — ${ex.sentence.ru}`, enAfter: ex.sentence.en })} /></div>);

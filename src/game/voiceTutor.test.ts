@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { defaultState } from "./storage";
-import { firstSpeakPrompt, nextSpeakPrompt, SPEAK_SCRIPT, voiceFeedback } from "./voiceTutor";
+import {
+  DICTATION_SCRIPT,
+  firstSpeakPrompt,
+  MINIMAL_PAIR_BANK,
+  nextSpeakPrompt,
+  pairPrompts,
+  pickMinimalPairPrompt,
+  scoreDictation,
+  scorePairChoice,
+  scorePairHeard,
+  SPEAK_SCRIPT,
+  voiceFeedback,
+} from "./voiceTutor";
 
 describe("voiceFeedback", () => {
   it("gives three stars on an exact phrase", () => {
@@ -28,5 +40,42 @@ describe("speak prompts", () => {
     const used = SPEAK_SCRIPT.slice(0, 3).map((p) => p.id);
     const next = nextSpeakPrompt(defaultState(), used);
     expect(used).not.toContain(next.id);
+  });
+});
+
+describe("dictation and minimal pairs", () => {
+  it("scores a typed dictation with pronunciationScore", () => {
+    expect(scoreDictation("I would like a juice", "I would like a juice")).toEqual({ stars: 3, ok: true });
+    expect(scoreDictation("How much is it", "pizza").ok).toBe(false);
+  });
+
+  it("accepts the matching pair choice and rejects the other word", () => {
+    expect(scorePairChoice("ship", "Ship")).toBe(true);
+    expect(scorePairChoice("ship", "sheep")).toBe(false);
+  });
+
+  it("prefers the closer of two pair words when scoring speech", () => {
+    const hit = scorePairHeard("ship", "sheep", "ship");
+    expect(hit.ok).toBe(true);
+    expect(hit.closer).toBe("ship");
+    const miss = scorePairHeard("ship", "sheep", "sheep");
+    expect(miss.ok).toBe(false);
+    expect(miss.closer).toBe("sheep");
+  });
+
+  it("can pick only dictation or only pair prompts", () => {
+    const dict = nextSpeakPrompt(defaultState(), [], "dictation");
+    expect(dict.kind).toBe("dictation");
+    expect(DICTATION_SCRIPT.some((p) => p.id === dict.id)).toBe(true);
+    const pair = nextSpeakPrompt(defaultState(), [], "pair");
+    expect(pair.kind).toBe("pair");
+    expect(pair.choices).toHaveLength(2);
+  });
+
+  it("builds original kid pairs without repeating LingAme dumps", () => {
+    expect(MINIMAL_PAIR_BANK).toHaveLength(5);
+    const picked = pickMinimalPairPrompt(() => 0);
+    expect(picked.en).toBe("ship");
+    expect(pairPrompts().every((p) => p.kind === "pair")).toBe(true);
   });
 });

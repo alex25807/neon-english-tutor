@@ -1,4 +1,4 @@
-import type { GapTask, Sentence, TopicId, Word, Zone } from "./types";
+import type { GapTask, Sentence, SituationId, TopicId, Word, Zone } from "./types";
 
 const W = (topic: TopicId, lvl: 1 | 2 | 3, en: string, ru: string, emoji: string): Word => ({
   id: `${topic}-${en.toLowerCase().replace(/[^a-z]+/g, "")}`,
@@ -109,6 +109,10 @@ export const WORDS: Word[] = [
   W("trips", 2, "travel", "путешествовать", "✈️"), W("trips", 2, "tomorrow", "завтра", "⏩"),
   W("trips", 3, "Russia", "Россия", "🇷🇺"), W("trips", 3, "England", "Англия", "🇬🇧"),
   W("trips", 3, "France", "Франция", "🇫🇷"), W("trips", 3, "where", "где", "📍"),
+  W("food", 2, "bill", "счёт", "🧾"), W("food", 2, "menu", "меню", "📋"),
+  W("colors", 2, "buy", "покупать", "🛒"), W("colors", 2, "how much", "сколько стоит", "💰"),
+  W("family", 2, "headache", "головная боль", "🤕"), W("family", 2, "feel", "чувствовать", "💭"),
+  W("jobs", 2, "time", "время", "🕒"), W("jobs", 2, "o'clock", "часов", "⏰"),
 ];
 
 export const WORD_BY_ID: Record<string, Word> = Object.fromEntries(WORDS.map((w) => [w.id, w]));
@@ -119,11 +123,11 @@ export const DICT_RU: Record<string, Word> = Object.fromEntries(WORDS.map((w) =>
 export const ZONES: Zone[] = [
   { id: "greet", title: "Планета Приветствий", subtitle: "Снова вместе", reqLevel: 1, hue: "#00e5ff", hue2: "#4d7cff", ring: false, quests: [{ id: "greet-1", zone: "greet", title: "Разведка", kind: "lesson", steps: 8 }, { id: "greet-2", zone: "greet", title: "Тайный сигнал", kind: "lesson", steps: 10 }, { id: "greet-3", zone: "greet", title: "Босс: Глитч", kind: "boss", steps: 10 }] },
   { id: "animals", title: "Остров Зверей", subtitle: "В зоопарке", reqLevel: 2, hue: "#a3ff12", hue2: "#22c55e", ring: false, quests: [{ id: "animals-1", zone: "animals", title: "Следы на песке", kind: "lesson", steps: 9 }, { id: "animals-2", zone: "animals", title: "Ночной дозор", kind: "lesson", steps: 10 }, { id: "animals-3", zone: "animals", title: "Босс: Краб-Командор", kind: "boss", steps: 11 }] },
-  { id: "food", title: "Лагуна Вкусняшек", subtitle: "Вкусные угощения", reqLevel: 3, hue: "#ffd60a", hue2: "#ff9f0a", ring: true, quests: [{ id: "food-1", zone: "food", title: "Пикник разведчика", kind: "lesson", steps: 9 }, { id: "food-2", zone: "food", title: "Кухня капитана", kind: "lesson", steps: 10 }, { id: "food-3", zone: "food", title: "Босс: Желейный Титан", kind: "boss", steps: 11 }] },
-  { id: "colors", title: "Город Цвета и Чисел", subtitle: "Числа до ста", reqLevel: 4, hue: "#ff2ec4", hue2: "#ff5470", ring: true, quests: [{ id: "colors-1", zone: "colors", title: "Огни города", kind: "lesson", steps: 9 }, { id: "colors-2", zone: "colors", title: "Шифр чисел", kind: "lesson", steps: 10 }, { id: "colors-3", zone: "colors", title: "Босс: Пиксель-Фантом", kind: "boss", steps: 12 }] },
-  { id: "family", title: "Замок Семьи", subtitle: "Семья и друзья", reqLevel: 5, hue: "#8b5cf6", hue2: "#c084fc", ring: false, quests: [{ id: "family-1", zone: "family", title: "Жители замка", kind: "lesson", steps: 9 }, { id: "family-2", zone: "family", title: "Карта комнат", kind: "lesson", steps: 10 }, { id: "family-3", zone: "family", title: "Босс: Теневой Рыцарь", kind: "boss", steps: 12 }] },
+  { id: "food", title: "Лагуна Вкусняшек", subtitle: "Вкусные угощения", reqLevel: 3, hue: "#ffd60a", hue2: "#ff9f0a", ring: true, quests: [{ id: "food-1", zone: "food", title: "Пикник разведчика", kind: "lesson", steps: 9 }, { id: "food-2", zone: "food", title: "Кухня капитана", kind: "lesson", steps: 10 }, { id: "food-3", zone: "food", title: "Босс: Желейный Титан", kind: "boss", steps: 11 }, { id: "food-cafe", zone: "food", title: "В кафе", kind: "lesson", steps: 9, situation: "cafe" }] },
+  { id: "colors", title: "Город Цвета и Чисел", subtitle: "Числа до ста", reqLevel: 4, hue: "#ff2ec4", hue2: "#ff5470", ring: true, quests: [{ id: "colors-1", zone: "colors", title: "Огни города", kind: "lesson", steps: 9 }, { id: "colors-2", zone: "colors", title: "Шифр чисел", kind: "lesson", steps: 10 }, { id: "colors-3", zone: "colors", title: "Босс: Пиксель-Фантом", kind: "boss", steps: 12 }, { id: "colors-shop", zone: "colors", title: "В магазине", kind: "lesson", steps: 9, situation: "shop" }] },
+  { id: "family", title: "Замок Семьи", subtitle: "Семья и друзья", reqLevel: 5, hue: "#8b5cf6", hue2: "#c084fc", ring: false, quests: [{ id: "family-1", zone: "family", title: "Жители замка", kind: "lesson", steps: 9 }, { id: "family-2", zone: "family", title: "Карта комнат", kind: "lesson", steps: 10 }, { id: "family-3", zone: "family", title: "Босс: Теневой Рыцарь", kind: "boss", steps: 12 }, { id: "family-doctor", zone: "family", title: "У врача", kind: "lesson", steps: 9, situation: "doctor" }] },
   { id: "actions", title: "Арена Действий", subtitle: "Что ты делаешь сейчас?", reqLevel: 6, hue: "#00e5ff", hue2: "#ff2ec4", ring: true, quests: [{ id: "actions-1", zone: "actions", title: "Тренировка героев", kind: "lesson", steps: 9 }, { id: "actions-2", zone: "actions", title: "Полоса препятствий", kind: "lesson", steps: 10 }, { id: "actions-3", zone: "actions", title: "Босс: Нео-Дракон", kind: "boss", steps: 12 }] },
-  { id: "jobs", title: "Станция Смен", subtitle: "Рабочий день", reqLevel: 6, hue: "#fbbf24", hue2: "#ea580c", ring: false, quests: [{ id: "jobs-1", zone: "jobs", title: "Смена на станции", kind: "lesson", steps: 9 }, { id: "jobs-2", zone: "jobs", title: "Расписание дня", kind: "lesson", steps: 10 }, { id: "jobs-3", zone: "jobs", title: "Босс: Часовой Капитан", kind: "boss", steps: 12 }] },
+  { id: "jobs", title: "Станция Смен", subtitle: "Рабочий день", reqLevel: 6, hue: "#fbbf24", hue2: "#ea580c", ring: false, quests: [{ id: "jobs-1", zone: "jobs", title: "Смена на станции", kind: "lesson", steps: 9 }, { id: "jobs-2", zone: "jobs", title: "Расписание дня", kind: "lesson", steps: 10 }, { id: "jobs-3", zone: "jobs", title: "Босс: Часовой Капитан", kind: "boss", steps: 12 }, { id: "jobs-time", zone: "jobs", title: "Который час", kind: "lesson", steps: 9, situation: "time" }] },
   { id: "yesterday", title: "Планета Вчера", subtitle: "Где ты был вчера?", reqLevel: 7, hue: "#c084fc", hue2: "#7c3aed", ring: false, quests: [{ id: "yesterday-1", zone: "yesterday", title: "Следы в календаре", kind: "lesson", steps: 9 }, { id: "yesterday-2", zone: "yesterday", title: "Карта чувств", kind: "lesson", steps: 10 }, { id: "yesterday-3", zone: "yesterday", title: "Босс: Хроно-Глитч", kind: "boss", steps: 12 }] },
   { id: "stories", title: "Лес Сказок", subtitle: "Что случилось ночью", reqLevel: 8, hue: "#38bdf8", hue2: "#0369a1", ring: true, quests: [{ id: "stories-1", zone: "stories", title: "След на тропе", kind: "lesson", steps: 9 }, { id: "stories-2", zone: "stories", title: "Конец главы", kind: "lesson", steps: 10 }, { id: "stories-3", zone: "stories", title: "Босс: Сонный Сфинкс", kind: "boss", steps: 12 }] },
   { id: "memories", title: "Остров Воспоминаний", subtitle: "Лучший день года", reqLevel: 9, hue: "#f472b6", hue2: "#db2777", ring: false, quests: [{ id: "memories-1", zone: "memories", title: "Яркий кадр", kind: "lesson", steps: 9 }, { id: "memories-2", zone: "memories", title: "Самый-самый", kind: "lesson", steps: 10 }, { id: "memories-3", zone: "memories", title: "Босс: Архив-Титан", kind: "boss", steps: 12 }] },
@@ -163,6 +167,14 @@ export const SENTENCES: Sentence[] = [
   { id: "s30", en: "I would like a salad", ru: "Я хотел бы салат", topic: "food", lvl: 3, tokens: ["I", "would", "like", "a", "salad"], distractor: "went" },
   { id: "s31", en: "The giraffe is bigger", ru: "Жираф больше", topic: "animals", lvl: 3, tokens: ["The", "giraffe", "is", "bigger"], distractor: "biggest" },
   { id: "s32", en: "She is skating now", ru: "Она сейчас катается", topic: "actions", lvl: 3, tokens: ["She", "is", "skating", "now"], distractor: "skated" },
+  { id: "s33", en: "I would like a juice", ru: "Я хотел бы сок", topic: "food", lvl: 2, tokens: ["I", "would", "like", "a", "juice"], distractor: "went" },
+  { id: "s34", en: "Can I have the bill please", ru: "Можно счёт, пожалуйста", topic: "food", lvl: 2, tokens: ["Can", "I", "have", "the", "bill", "please"], distractor: "run" },
+  { id: "s35", en: "How much is it", ru: "Сколько это стоит", topic: "colors", lvl: 1, tokens: ["How", "much", "is", "it"], distractor: "are" },
+  { id: "s36", en: "I would like this apple", ru: "Я хотел бы это яблоко", topic: "colors", lvl: 2, tokens: ["I", "would", "like", "this", "apple"], distractor: "went" },
+  { id: "s37", en: "I have a headache", ru: "У меня болит голова", topic: "family", lvl: 2, tokens: ["I", "have", "a", "headache"], distractor: "has" },
+  { id: "s38", en: "I feel tired", ru: "Я чувствую себя усталым", topic: "family", lvl: 2, tokens: ["I", "feel", "tired"], distractor: "feels" },
+  { id: "s39", en: "What time is it", ru: "Который час", topic: "jobs", lvl: 2, tokens: ["What", "time", "is", "it"], distractor: "are" },
+  { id: "s40", en: "It is three o'clock", ru: "Сейчас три часа", topic: "jobs", lvl: 2, tokens: ["It", "is", "three", "o'clock"], distractor: "are" },
 ];
 
 export const GAP_TASKS: GapTask[] = [
@@ -190,7 +202,34 @@ export const GAP_TASKS: GapTask[] = [
   { id: "g22", before: "There are", after: "apples.", options: ["some", "any", "went"], answer: "some", hint: "В утверждениях — some.", topic: "food", lvl: 3 },
   { id: "g23", before: "A giraffe is", after: "than a cat.", options: ["bigger", "biggest", "big"], answer: "bigger", hint: "Сравнение двух: -er + than.", topic: "animals", lvl: 3 },
   { id: "g24", before: "I", after: "to help.", options: ["have", "has", "is"], answer: "have", hint: "I / you / we / they → have to.", topic: "jobs", lvl: 2 },
+  { id: "g25", before: "I would", after: "a juice.", options: ["like", "likes", "liked"], answer: "like", hint: "I would like — вежливый заказ в кафе.", topic: "food", lvl: 2 },
+  { id: "g26", before: "Can I have the", after: "please?", options: ["bill", "bird", "bed"], answer: "bill", hint: "bill — счёт. Так просят в кафе.", topic: "food", lvl: 2 },
+  { id: "g27", before: "How", after: "is it?", options: ["much", "many", "more"], answer: "much", hint: "How much — сколько стоит.", topic: "colors", lvl: 1 },
+  { id: "g28", before: "I would like this", after: ".", options: ["apple", "apples", "an"], answer: "apple", hint: "this + одно яблоко: this apple.", topic: "colors", lvl: 2 },
+  { id: "g29", before: "I have a", after: ".", options: ["headache", "happy", "house"], answer: "headache", hint: "headache — болит голова. Это фраза, не совет врача.", topic: "family", lvl: 2 },
+  { id: "g30", before: "I", after: "tired.", options: ["feel", "feels", "feeling"], answer: "feel", hint: "I feel — я чувствую себя.", topic: "family", lvl: 2 },
+  { id: "g31", before: "What", after: "is it?", options: ["time", "times", "timer"], answer: "time", hint: "What time is it? — который час.", topic: "jobs", lvl: 2 },
+  { id: "g32", before: "It is three", after: ".", options: ["o'clock", "clocks", "hours"], answer: "o'clock", hint: "three o'clock — три часа ровно.", topic: "jobs", lvl: 2 },
 ];
+
+export interface SituationDef {
+  id: SituationId;
+  zone: TopicId;
+  title: string;
+  wordIds: string[];
+  sentenceIds: string[];
+  gapIds: string[];
+}
+
+export const SITUATIONS: SituationDef[] = [
+  { id: "cafe", zone: "food", title: "В кафе", wordIds: ["food-bill", "food-menu", "food-juice"], sentenceIds: ["s33", "s34"], gapIds: ["g25", "g26"] },
+  { id: "shop", zone: "colors", title: "В магазине", wordIds: ["colors-buy", "colors-howmuch", "food-apple"], sentenceIds: ["s35", "s36"], gapIds: ["g27", "g28"] },
+  { id: "doctor", zone: "family", title: "У врача", wordIds: ["family-headache", "family-feel", "jobs-doctor"], sentenceIds: ["s37", "s38"], gapIds: ["g29", "g30"] },
+  { id: "time", zone: "jobs", title: "Который час", wordIds: ["jobs-time", "jobs-oclock", "jobs-clock"], sentenceIds: ["s39", "s40"], gapIds: ["g31", "g32"] },
+];
+
+export const SITUATION_BY_ID: Record<SituationId, SituationDef> = Object.fromEntries(SITUATIONS.map((s) => [s.id, s])) as Record<SituationId, SituationDef>;
+export const situationsForZone = (zone: TopicId) => SITUATIONS.filter((s) => s.zone === zone);
 
 export const PLACEMENT: { ru: string; options: string[]; answer: string; wordId: string }[] = [
   { ru: "кот", options: ["cat", "dog", "fish"], answer: "cat", wordId: "animals-cat" },

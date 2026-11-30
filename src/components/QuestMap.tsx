@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { ZONES } from "../game/content";
 import { dueWords, levelInfo, questDoneCount, questUnlocked, zoneUnlocked } from "../game/engine";
 import type { GameState, QuestDef, Zone } from "../game/types";
-import { IconCheck, IconFlame, IconLock, IconPlay, IconPortal, IconRocket, IconStar, IconTrophy, Planet, VoltRobot } from "./icons";
+import { DAILY_CHEST_COINS } from "../game/engine";
+import { IconCheck, IconChest, IconFlame, IconLock, IconPlay, IconPortal, IconRocket, IconStar, IconTrophy, Planet, VoltRobot } from "./icons";
 import { NeonButton } from "./ui";
 
-export default function QuestMap({ state, onStart, onReview, onLocked }: { state: GameState; onStart: (zone: Zone, quest: QuestDef) => void; onReview: () => void; onLocked: (msg: string) => void }) {
+export default function QuestMap({ state, chestReady, onClaimChest, onStart, onReview, onLocked }: { state: GameState; chestReady: boolean; onClaimChest: () => void; onStart: (zone: Zone, quest: QuestDef) => void; onReview: () => void; onLocked: (msg: string) => void }) {
   const li = levelInfo(state.xp);
   const done = questDoneCount(state);
   const due = dueWords(state).length;
@@ -22,6 +23,20 @@ export default function QuestMap({ state, onStart, onReview, onLocked }: { state
           <StatCard icon={<IconFlame className="w-5 h-5 text-hot" />} value={state.streak.count} label="Серия" />
         </div>
       </div>
+      <button
+        onClick={onClaimChest}
+        disabled={!chestReady}
+        className={`btn-arcade w-full mb-6 rounded-2xl border-2 px-5 py-4 flex items-center gap-4 text-left ${chestReady ? "border-goldy/70 bg-goldy/10 hover:bg-goldy/15" : "border-edge bg-panel/60"}`}
+      >
+        <div className={`w-14 h-14 rounded-xl border-2 flex items-center justify-center ${chestReady ? "bg-goldy/20 border-goldy text-goldy anim-bobble" : "bg-panel2 border-edge text-white/35"}`}>
+          <IconChest className="w-7 h-7" />
+        </div>
+        <div className="flex-1">
+          <div className={`font-display uppercase tracking-wide text-sm ${chestReady ? "text-goldy" : "text-white/50"}`}>{chestReady ? "Ежедневный сундук" : "Сундук открыт"}</div>
+          <div className="text-white/70 font-bold text-xs mt-0.5">{chestReady ? `Забери +${DAILY_CHEST_COINS} вольтов за серию!` : "Завтра будет новый. Заходи каждый день!"}</div>
+        </div>
+        {chestReady && <span className="font-display uppercase tracking-wider text-xs px-3 py-1.5 rounded-lg bg-goldy text-[#2b2002] border-2 border-[#ffe97a]">Открыть</span>}
+      </button>
       {due > 0 && (
         <button onClick={onReview} className="btn-arcade w-full mb-6 rounded-2xl border-2 border-limey/60 bg-limey/10 px-5 py-4 flex items-center gap-4 text-left hover:bg-limey/15">
           <div className="w-14 h-14 rounded-xl bg-limey/20 border-2 border-limey flex items-center justify-center"><IconPortal className="w-7 h-7 text-limey" /></div>
@@ -49,9 +64,9 @@ export default function QuestMap({ state, onStart, onReview, onLocked }: { state
                   const stars = state.quests[quest.id]?.stars ?? 0;
                   const isBoss = quest.kind === "boss";
                   return (
-                    <button key={quest.id} onClick={() => { if (!unlocked) { onLocked(`Нужен уровень ${zone.reqLevel}`); return; } if (!qUnlocked) { onLocked("Сначала пройди предыдущий квест!"); return; } onStart(zone, quest); }} className={`btn-arcade w-full rounded-xl border-2 px-4 py-3 flex items-center gap-3 text-left transition-colors ${!qUnlocked ? "border-edge bg-panel text-white/30" : isBoss ? "border-pinky/60 bg-pinky/10 text-white hover:bg-pinky/15" : "border-edge bg-panel text-white hover:border-neon/60 hover:bg-panel2"}`}>
+                    <button key={quest.id} onClick={() => { if (!unlocked) { onLocked(`Нужен уровень ${zone.reqLevel}`); return; } if (!qUnlocked) { onLocked("Сначала пройди предыдущий квест!"); return; } onStart(zone, quest); }} className={`btn-arcade w-full rounded-xl border-2 px-4 py-3 flex items-center gap-3 text-left transition-colors ${!qUnlocked ? "border-edge bg-panel text-white/30" : isBoss ? "border-pinky/60 bg-pinky/10 text-white hover:bg-pinky/15" : quest.situation ? "border-goldy/50 bg-goldy/10 text-white hover:bg-goldy/15" : "border-edge bg-panel text-white hover:border-neon/60 hover:bg-panel2"}`}>
                       <span className={`w-9 h-9 rounded-lg border-2 flex items-center justify-center font-display text-xs shrink-0 ${!qUnlocked ? "border-edge text-white/25" : isBoss ? "border-pinky text-pinky" : "border-neon text-neon"}`}>{qi + 1}</span>
-                      <div className="flex-1 min-w-0"><div className="font-extrabold text-sm truncate">{quest.title}</div><div className="text-[10px] font-bold text-white/45 uppercase tracking-wider">{isBoss ? "Битва с боссом" : qDone > 0 ? `Пройдено • ${stars}/3 ★` : `${quest.steps} заданий`}</div></div>
+                      <div className="flex-1 min-w-0"><div className="font-extrabold text-sm truncate">{quest.title}</div><div className="text-[10px] font-bold text-white/45 uppercase tracking-wider">{isBoss ? "Битва с боссом" : quest.situation ? (qDone > 0 ? `Ситуация • ${stars}/3 ★` : "Ситуация • диалоги") : qDone > 0 ? `Пройдено • ${stars}/3 ★` : `${quest.steps} заданий`}</div></div>
                       {qDone > 0 ? <IconCheck className="w-5 h-5 text-limey shrink-0" /> : qUnlocked ? <IconRocket className="w-5 h-5 text-neon shrink-0" /> : <IconLock className="w-5 h-5 text-white/25 shrink-0" />}
                     </button>
                   );

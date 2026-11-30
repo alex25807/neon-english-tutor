@@ -1,6 +1,6 @@
-import { GAP_TASKS, SENTENCES, WORDS_BY_TOPIC, ZONES } from "./content";
+import { GAP_TASKS, SENTENCES, SITUATION_BY_ID, situationsForZone, WORD_BY_ID, WORDS_BY_TOPIC, ZONES } from "./content";
 import { todayStr, yesterdayStr } from "./storage";
-import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, Word, Zone } from "./types";
+import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, SituationId, Word, Zone } from "./types";
 
 export const SRS_INTERVALS = [0, 10 * 60_000, 60 * 60_000, 12 * 3_600_000, 86_400_000, 3 * 86_400_000];
 
@@ -42,14 +42,27 @@ export const zoneUnlocked = (zone: Zone, level: number) => level >= zone.reqLeve
 
 export function questUnlocked(state: GameState, zone: Zone, idx: number): boolean {
   if (!zoneUnlocked(zone, levelInfo(state.xp).level)) return false;
-  if (idx === 0) return true;
-  const prev = zone.quests[idx - 1];
+  const quest = zone.quests[idx];
+  if (quest?.situation) return true;
+  const chain = zone.quests.filter((q) => !q.situation);
+  const chainIdx = chain.findIndex((q) => q.id === quest?.id);
+  if (chainIdx <= 0) return true;
+  const prev = chain[chainIdx - 1];
   return (state.quests[prev.id]?.done ?? 0) > 0;
 }
 
 export function questDoneCount(state: GameState): number { return Object.values(state.quests).filter((q) => q.done > 0).length; }
 export function starsCount(state: GameState): number { return Object.values(state.quests).reduce((s, q) => s + q.stars, 0); }
-export function bossesDownCount(state: GameState): number { return ZONES.filter((z) => (state.quests[z.quests[2].id]?.done ?? 0) > 0).length; }
+export function zoneBoss(zone: Zone): QuestDef | undefined {
+  return zone.quests.find((q) => q.kind === "boss");
+}
+
+export function bossesDownCount(state: GameState): number {
+  return ZONES.filter((z) => {
+    const boss = zoneBoss(z);
+    return boss ? (state.quests[boss.id]?.done ?? 0) > 0 : false;
+  }).length;
+}
 
 export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -84,13 +97,25 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
     return s;
   };
 
+  const sitId: SituationId | undefined = quest.situation ?? (situationsForZone(zone.id)[0]?.id);
+  const sit = sitId ? SITUATION_BY_ID[sitId] : undefined;
+  const sitForced = Boolean(quest.situation);
+  const sitWords = (sit?.wordIds ?? []).map((id) => WORD_BY_ID[id]).filter((w): w is Word => Boolean(w));
+
   const sorted = [...pool].sort((a, b) => score(b) - score(a));
   const maxNew = isBoss ? 0 : questIdx === 0 ? 4 : 3;
   const target = isBoss ? 8 : 7;
   const words: Word[] = [];
   let newCount = 0;
+  if (sitForced) {
+    for (const w of sitWords) {
+      if (words.length >= target) break;
+      if (!words.includes(w)) words.push(w);
+    }
+  }
   for (const w of sorted) {
     if (words.length >= target) break;
+    if (words.includes(w)) continue;
     const c = state.cards[w.id]; const unseen = !c || c.seen === 0;
     if (unseen) { if (newCount >= maxNew) continue; newCount++; }
     words.push(w);
@@ -131,26 +156,57 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   }
 
   const gapPool = GAP_TASKS.filter((g) => g.lvl <= Math.min(3, level + 1));
+  const sitGaps = sit ? GAP_TASKS.filter((g) => sit.gapIds.includes(g.id)) : [];
   const topicGaps = gapPool.filter((g) => g.topic === zone.id);
-  const gapSrc = topicGaps.length && Math.random() < 0.7 ? topicGaps : gapPool;
+  const preferSitGap = sitGaps.length > 0 && (sitForced || Math.random() < 0.7);
+  const gapSrc = preferSitGap ? sitGaps : topicGaps.length && Math.random() < 0.7 ? topicGaps : gapPool;
   const gap = gapSrc[Math.floor(Math.random() * gapSrc.length)];
   if (gap) steps.push({ kind: "gap", task: gap });
 
-  if (questIdx >= 1 || isBoss) {
-    const sentPool = SENTENCES.filter((s) => s.lvl <= Math.min(3, level + 1));
-    const topicSent = sentPool.filter((s) => s.topic === zone.id);
-    const sentSrc = topicSent.length ? topicSent : sentPool;
+  const sentPool = SENTENCES.filter((s) => s.lvl <= Math.min(3, level + 1));
+  const sitSents = sit ? SENTENCES.filter((s) => sit.sentenceIds.includes(s.id)) : [];
+  const topicSent = sentPool.filter((s) => s.topic === zone.id);
+  if (questIdx >= 1 || isBoss || sitForced || sitSents.length) {
+    const preferSitSent = sitSents.length > 0 && (sitForced || questIdx >= 1 || Math.random() < 0.7);
+    const sentSrc = preferSitSent ? sitSents : topicSent.length ? topicSent : sentPool;
     const sent = sentSrc[Math.floor(Math.random() * sentSrc.length)];
     if (sent) steps.push({ kind: "build", sentence: sent, tiles: shuffle([...sent.tokens, sent.distractor]) });
   }
+
+  if ((sitForced || sit) && sitWords.length && !steps.some((s) => s.kind === "speak" && sit!.wordIds.includes(s.word.id))) {
+    steps.push({ kind: "speak", word: sitWords[0] });
+  }
+
+  const keepSit = (s: Exercise) => {
+    if (!sit) return false;
+    if (s.kind === "gap") return sit.gapIds.includes(s.task.id);
+    if (s.kind === "build") return sit.sentenceIds.includes(s.sentence.id);
+    if (s.kind === "speak") return sit.wordIds.includes(s.word.id);
+    return false;
+  };
 
   while (steps.length > quest.steps) {
     const countFor = new Map<string, number>();
     for (const s of steps) { const w = (s as { word?: Word }).word; if (w && s.kind !== "intro") countFor.set(w.id, (countFor.get(w.id) ?? 0) + 1); }
     let rm = -1;
-    for (let i = steps.length - 1; i >= 0; i--) { const s = steps[i]; const w = (s as { word?: Word }).word; if (w && s.kind !== "intro" && (countFor.get(w.id) ?? 0) > 1) { rm = i; break; } }
-    if (rm === -1) { for (let i = steps.length - 1; i >= 0; i--) { const k = steps[i].kind; if (k === "ruToEn" || k === "enToRu" || k === "listenChoice") { rm = i; break; } } }
-    if (rm === -1) rm = steps.length - 1;
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const s = steps[i];
+      if (keepSit(s)) continue;
+      const w = (s as { word?: Word }).word;
+      if (w && s.kind !== "intro" && (countFor.get(w.id) ?? 0) > 1) { rm = i; break; }
+    }
+    if (rm === -1) {
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const s = steps[i];
+        if (keepSit(s)) continue;
+        const k = s.kind;
+        if (k === "ruToEn" || k === "enToRu" || k === "listenChoice") { rm = i; break; }
+      }
+    }
+    if (rm === -1) {
+      for (let i = steps.length - 1; i >= 0; i--) { if (!keepSit(steps[i]) && steps[i].kind !== "intro") { rm = i; break; } }
+    }
+    if (rm === -1) break;
     steps.splice(rm, 1);
   }
   return steps;
@@ -205,6 +261,24 @@ export function matchStepResults(pairs: Word[], errorIds: Iterable<string>): {
 
 export const EXTRA_HEART_COST = 25;
 export const BASE_HEARTS = 3;
+export const DAILY_CHEST_COINS = 5;
+
+export function canClaimDailyChest(state: GameState, today = todayStr(), yesterday = yesterdayStr()): boolean {
+  if (state.lastChestDay === today) return false;
+  const last = state.streak.lastDay;
+  const firstVisitToday = !last || last !== today;
+  const streakFromYesterday = last === yesterday;
+  return firstVisitToday || streakFromYesterday || last === today;
+}
+
+export function claimDailyChest(state: GameState, today = todayStr(), yesterday = yesterdayStr()): GameState | null {
+  if (!canClaimDailyChest(state, today, yesterday)) return null;
+  return {
+    ...state,
+    coins: state.coins + DAILY_CHEST_COINS,
+    lastChestDay: today,
+  };
+}
 
 export function questStartHearts(bonusHearts: number, isRetry = false): number {
   return BASE_HEARTS + (isRetry ? 0 : Math.max(0, bonusHearts));

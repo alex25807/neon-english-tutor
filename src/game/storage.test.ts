@@ -34,6 +34,14 @@ describe("import / hydrate", () => {
     expect(next.coins).toBe(40);
     expect(next.profile?.name).toBe("Лео");
     expect(next.settings.voiceOn).toBe(true);
+    expect(next.lastChestDay).toBe("");
+  });
+
+  it("keeps lastChestDay from a v1 save and ignores junk", () => {
+    const next = hydrateState({ v: 1, lastChestDay: "2026-11-29" });
+    expect(next.lastChestDay).toBe("2026-11-29");
+    const junk = hydrateState({ v: 1, lastChestDay: 12 as unknown as string });
+    expect(junk.lastChestDay).toBe("");
   });
 
   it("accepts a v1 export and rejects junk", () => {
@@ -47,10 +55,11 @@ describe("import / hydrate", () => {
   });
 
   it("round-trips an export including boosts", () => {
-    const src = { ...defaultState(), coins: 40, boosts: { extraHearts: 2 }, profile: { name: "Лео", avatar: 1 } };
+    const src = { ...defaultState(), coins: 40, boosts: { extraHearts: 2 }, lastChestDay: "2026-11-30", profile: { name: "Лео", avatar: 1 } };
     const back = parseImportedState(exportState(src));
     expect(back?.coins).toBe(40);
     expect(back?.boosts.extraHearts).toBe(2);
+    expect(back?.lastChestDay).toBe("2026-11-30");
     expect(back?.profile?.name).toBe("Лео");
   });
 });

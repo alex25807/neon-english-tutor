@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { ACHIEVEMENTS, WORDS, ZONES } from "../game/content";
-import { bossesDownCount, EXTRA_HEART_COST, levelInfo, masteredCount, questDoneCount, starsCount } from "../game/engine";
+import { bossesDownCount, DAILY_CHEST_COINS, EXTRA_HEART_COST, levelInfo, masteredCount, questDoneCount, starsCount } from "../game/engine";
 import { speak } from "../game/speech";
 import type { GameState } from "../game/types";
-import { IconBook, IconBolt, IconFlame, IconHeart, IconStar, IconTrophy } from "./icons";
+import { IconBook, IconBolt, IconChest, IconFlame, IconHeart, IconStar, IconTrophy } from "./icons";
 import { Bar, NeonButton } from "./ui";
 
-export default function ProgressTab({ state, onBuyHeart }: { state: GameState; onBuyHeart: () => void }) {
+export default function ProgressTab({ state, chestReady, onClaimChest, onBuyHeart }: { state: GameState; chestReady: boolean; onClaimChest: () => void; onBuyHeart: () => void }) {
   const li = levelInfo(state.xp);
   const mastered = masteredCount(state);
   const totalWords = WORDS.length;
@@ -33,6 +33,22 @@ export default function ProgressTab({ state, onBuyHeart }: { state: GameState; o
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-goldy">{quests}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Квестов пройдено</div></div>
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-pinky">{bosses}/{ZONES.length}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Боссов побеждено</div></div>
         </div>
+      </div>
+      <div className="bg-deep/90 border-2 border-goldy/40 rounded-3xl p-6">
+        <h3 className="font-display text-lg text-goldy neon-gold uppercase">Ежедневный сундук</h3>
+        <p className="text-white/60 font-bold text-xs mt-2">Заходи каждый день — серия открывает сундук с вольтами.</p>
+        <button
+          onClick={onClaimChest}
+          disabled={!chestReady}
+          className={`btn-arcade mt-4 w-full rounded-2xl border-2 px-4 py-4 flex items-center gap-4 text-left ${chestReady ? "border-goldy/70 bg-goldy/10 hover:bg-goldy/15" : "border-edge bg-panel"}`}
+        >
+          <IconChest className={`w-8 h-8 ${chestReady ? "text-goldy" : "text-white/30"}`} />
+          <div className="flex-1 min-w-[160px]">
+            <div className="font-extrabold text-sm text-white">{chestReady ? "Сундук готов!" : "Уже открыт сегодня"}</div>
+            <div className="text-[11px] font-bold text-white/50 mt-0.5">{chestReady ? `+${DAILY_CHEST_COINS} вольтов` : "Новый сундук появится завтра"}</div>
+          </div>
+          {chestReady && <span className="font-display uppercase tracking-wider text-xs px-3 py-1.5 rounded-lg bg-goldy text-[#2b2002] border-2 border-[#ffe97a]">Открыть</span>}
+        </button>
       </div>
       <div className="bg-deep/90 border-2 border-goldy/40 rounded-3xl p-6">
         <h3 className="font-display text-lg text-goldy neon-gold uppercase">Магазин Вольта</h3>

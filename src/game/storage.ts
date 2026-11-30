@@ -20,6 +20,7 @@ export function defaultState(): GameState {
     chat: [],
     settings: { voiceOn: true, voltTalks: true, rate: 0.85, voiceGender: "default" },
     boosts: { extraHearts: 0 },
+    lastChestDay: "",
     createdAt: Date.now(),
   };
 }
@@ -32,6 +33,7 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     streak: { ...base.streak, ...(parsed.streak ?? {}) },
     settings: { ...base.settings, ...(parsed.settings ?? {}) },
     boosts: { ...base.boosts, ...(parsed.boosts ?? {}) },
+    lastChestDay: typeof parsed.lastChestDay === "string" ? parsed.lastChestDay : base.lastChestDay,
     cards: parsed.cards ?? base.cards,
     quests: parsed.quests ?? base.quests,
     mistakes: parsed.mistakes ?? base.mistakes,

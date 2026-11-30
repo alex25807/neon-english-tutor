@@ -1,5 +1,7 @@
 export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "actions" | "jobs" | "yesterday" | "stories" | "memories" | "trips";
 
+export type SituationId = "cafe" | "shop" | "doctor" | "time";
+
 export interface Word {
   id: string;
   en: string;
@@ -15,6 +17,7 @@ export interface QuestDef {
   title: string;
   kind: "lesson" | "boss";
   steps: number;
+  situation?: SituationId;
 }
 
 export interface Zone {
@@ -99,6 +102,7 @@ export interface GameState {
   chat: ChatMsg[];
   settings: Settings;
   boosts: { extraHearts: number };
+  lastChestDay: string;
   createdAt: number;
 }
 
