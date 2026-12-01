@@ -197,7 +197,7 @@ describe("questStartHearts", () => {
 describe("situation quests", () => {
   it("puts cafe/shop/doctor/time flavor into build, gap and speak", () => {
     const state = { ...defaultState(), xp: 400 };
-    for (const id of ["cafe", "shop", "doctor", "time"] as const) {
+    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school"] as const) {
       const sit = SITUATION_BY_ID[id];
       const zone = ZONES.find((z) => z.id === sit.zone)!;
       const quest = zone.quests.find((q) => q.situation === id)!;
@@ -217,6 +217,15 @@ describe("situation quests", () => {
     const open = { ...defaultState(), xp: 200 };
     expect(questUnlocked(open, food, cafeIdx)).toBe(true);
     expect(questUnlocked(open, food, bossIdx)).toBe(false);
+  });
+
+  it("unlocks the weather lesson on greet at level 1", () => {
+    const greet = ZONES.find((z) => z.id === "greet")!;
+    const weatherIdx = greet.quests.findIndex((q) => q.situation === "weather");
+    const bossIdx = greet.quests.findIndex((q) => q.kind === "boss");
+    expect(questUnlocked(defaultState(), greet, weatherIdx)).toBe(true);
+    expect(questUnlocked(defaultState(), greet, bossIdx)).toBe(false);
+    expect(weatherIdx).toBeGreaterThan(bossIdx);
   });
 });
 

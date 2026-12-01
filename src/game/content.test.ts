@@ -20,18 +20,24 @@ describe("sentence and gap banks", () => {
   it("gives every sentence and gap a unique id and English", () => {
     const sentIds = SENTENCES.map((s) => s.id);
     const gapIds = GAP_TASKS.map((g) => g.id);
+    const sentEn = SENTENCES.map((s) => s.en.toLowerCase());
     expect(new Set(sentIds).size).toBe(SENTENCES.length);
     expect(new Set(gapIds).size).toBe(GAP_TASKS.length);
+    expect(new Set(sentEn).size).toBe(SENTENCES.length);
     for (const s of SENTENCES) {
       expect(s.en.trim().length).toBeGreaterThan(0);
       expect(s.ru.trim().length).toBeGreaterThan(0);
       expect(s.tokens.join(" ")).toBe(s.en);
     }
+    for (const g of GAP_TASKS) {
+      expect(g.options).toContain(g.answer);
+      expect(new Set(g.options).size).toBe(g.options.length);
+    }
   });
 });
 
 describe("galaxy map", () => {
-  it("keeps 11 planets and one boss each, plus situation quests on food/colors/family/jobs", () => {
+  it("keeps 11 planets and one boss each, plus extra lessons after the boss", () => {
     expect(ZONES.map((z) => z.id)).toEqual([
       "greet", "animals", "food", "colors", "family", "actions", "jobs",
       "yesterday", "stories", "memories", "trips",
@@ -39,12 +45,22 @@ describe("galaxy map", () => {
     for (const z of ZONES) {
       const bosses = z.quests.filter((q) => q.kind === "boss");
       expect(bosses).toHaveLength(1);
+      expect(z.quests[2]?.kind).toBe("boss");
+      for (const q of z.quests) {
+        if (q.situation) expect(z.quests.indexOf(q)).toBeGreaterThan(2);
+      }
     }
-    expect(SITUATIONS.map((s) => s.id)).toEqual(["cafe", "shop", "doctor", "time"]);
+    expect(SITUATIONS.map((s) => s.id)).toEqual([
+      "cafe", "shop", "doctor", "time", "weather", "home", "town", "school",
+    ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
     expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "doctor")).toBe(true);
     expect(ZONES.find((z) => z.id === "jobs")?.quests.some((q) => q.situation === "time")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "weather")).toBe(true);
+    expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "home")).toBe(true);
+    expect(ZONES.find((z) => z.id === "animals")?.quests.some((q) => q.situation === "town")).toBe(true);
+    expect(ZONES.find((z) => z.id === "jobs")?.quests.some((q) => q.situation === "school")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);

@@ -113,6 +113,23 @@ export const WORDS: Word[] = [
   W("colors", 2, "buy", "покупать", "🛒"), W("colors", 2, "how much", "сколько стоит", "💰"),
   W("family", 2, "headache", "головная боль", "🤕"), W("family", 2, "feel", "чувствовать", "💭"),
   W("jobs", 2, "time", "время", "🕒"), W("jobs", 2, "o'clock", "часов", "⏰"),
+  W("greet", 1, "spring", "весна", "🌸"), W("greet", 1, "summer", "лето", "🌻"),
+  W("greet", 1, "autumn", "осень", "🍂"), W("greet", 1, "winter", "зима", "❄️"),
+  W("greet", 2, "windy", "ветрено", "💨"), W("greet", 2, "today", "сегодня", "📌"),
+  W("family", 2, "kitchen", "кухня", "🍳"), W("family", 2, "sofa", "диван", "🛋️"),
+  W("family", 2, "lamp", "лампа", "💡"), W("family", 2, "fridge", "холодильник", "🧊"),
+  W("family", 3, "bathroom", "ванная", "🛁"), W("family", 3, "help", "помогать", "🤝"),
+  W("family", 3, "tidy", "убирать", "🧹"),
+  W("animals", 2, "city", "город", "🏙️"), W("animals", 2, "village", "деревня", "🏡"),
+  W("animals", 2, "farm", "ферма", "🚜"), W("animals", 2, "cow", "корова", "🐄"),
+  W("animals", 3, "quiet", "тихий", "🤫"), W("animals", 3, "noisy", "шумный", "📢"),
+  W("jobs", 2, "pen", "ручка", "🖊️"), W("jobs", 2, "pencil", "карандаш", "✏️"),
+  W("jobs", 2, "desk", "парта", "🪵"), W("jobs", 2, "lesson", "урок", "📘"),
+  W("jobs", 3, "English", "английский", "🇬🇧"), W("jobs", 3, "Maths", "математика", "➗"),
+  W("jobs", 3, "board", "доска", "⬛"), W("jobs", 3, "eraser", "ластик", "🧽"),
+  W("colors", 2, "coat", "пальто", "🧥"), W("colors", 2, "hat", "шапка", "🧢"),
+  W("colors", 2, "boots", "сапоги", "🥾"), W("colors", 3, "jumper", "свитер", "🧶"),
+  W("colors", 3, "scarf", "шарф", "🧣"),
 ];
 
 export const WORD_BY_ID: Record<string, Word> = Object.fromEntries(WORDS.map((w) => [w.id, w]));
@@ -121,13 +138,13 @@ export const DICT_EN: Record<string, Word> = Object.fromEntries(WORDS.map((w) =>
 export const DICT_RU: Record<string, Word> = Object.fromEntries(WORDS.map((w) => [w.ru.toLowerCase(), w]));
 
 export const ZONES: Zone[] = [
-  { id: "greet", title: "Планета Приветствий", subtitle: "Снова вместе", reqLevel: 1, hue: "#00e5ff", hue2: "#4d7cff", ring: false, quests: [{ id: "greet-1", zone: "greet", title: "Разведка", kind: "lesson", steps: 8 }, { id: "greet-2", zone: "greet", title: "Тайный сигнал", kind: "lesson", steps: 10 }, { id: "greet-3", zone: "greet", title: "Босс: Глитч", kind: "boss", steps: 10 }] },
-  { id: "animals", title: "Остров Зверей", subtitle: "В зоопарке", reqLevel: 2, hue: "#a3ff12", hue2: "#22c55e", ring: false, quests: [{ id: "animals-1", zone: "animals", title: "Следы на песке", kind: "lesson", steps: 9 }, { id: "animals-2", zone: "animals", title: "Ночной дозор", kind: "lesson", steps: 10 }, { id: "animals-3", zone: "animals", title: "Босс: Краб-Командор", kind: "boss", steps: 11 }] },
+  { id: "greet", title: "Планета Приветствий", subtitle: "Снова вместе", reqLevel: 1, hue: "#00e5ff", hue2: "#4d7cff", ring: false, quests: [{ id: "greet-1", zone: "greet", title: "Разведка", kind: "lesson", steps: 8 }, { id: "greet-2", zone: "greet", title: "Тайный сигнал", kind: "lesson", steps: 10 }, { id: "greet-3", zone: "greet", title: "Босс: Глитч", kind: "boss", steps: 10 }, { id: "greet-weather", zone: "greet", title: "Погода и планы", kind: "lesson", steps: 9, situation: "weather" }] },
+  { id: "animals", title: "Остров Зверей", subtitle: "В зоопарке", reqLevel: 2, hue: "#a3ff12", hue2: "#22c55e", ring: false, quests: [{ id: "animals-1", zone: "animals", title: "Следы на песке", kind: "lesson", steps: 9 }, { id: "animals-2", zone: "animals", title: "Ночной дозор", kind: "lesson", steps: 10 }, { id: "animals-3", zone: "animals", title: "Босс: Краб-Командор", kind: "boss", steps: 11 }, { id: "animals-town", zone: "animals", title: "Город и село", kind: "lesson", steps: 9, situation: "town" }] },
   { id: "food", title: "Лагуна Вкусняшек", subtitle: "Вкусные угощения", reqLevel: 3, hue: "#ffd60a", hue2: "#ff9f0a", ring: true, quests: [{ id: "food-1", zone: "food", title: "Пикник разведчика", kind: "lesson", steps: 9 }, { id: "food-2", zone: "food", title: "Кухня капитана", kind: "lesson", steps: 10 }, { id: "food-3", zone: "food", title: "Босс: Желейный Титан", kind: "boss", steps: 11 }, { id: "food-cafe", zone: "food", title: "В кафе", kind: "lesson", steps: 9, situation: "cafe" }] },
   { id: "colors", title: "Город Цвета и Чисел", subtitle: "Числа до ста", reqLevel: 4, hue: "#ff2ec4", hue2: "#ff5470", ring: true, quests: [{ id: "colors-1", zone: "colors", title: "Огни города", kind: "lesson", steps: 9 }, { id: "colors-2", zone: "colors", title: "Шифр чисел", kind: "lesson", steps: 10 }, { id: "colors-3", zone: "colors", title: "Босс: Пиксель-Фантом", kind: "boss", steps: 12 }, { id: "colors-shop", zone: "colors", title: "В магазине", kind: "lesson", steps: 9, situation: "shop" }] },
-  { id: "family", title: "Замок Семьи", subtitle: "Семья и друзья", reqLevel: 5, hue: "#8b5cf6", hue2: "#c084fc", ring: false, quests: [{ id: "family-1", zone: "family", title: "Жители замка", kind: "lesson", steps: 9 }, { id: "family-2", zone: "family", title: "Карта комнат", kind: "lesson", steps: 10 }, { id: "family-3", zone: "family", title: "Босс: Теневой Рыцарь", kind: "boss", steps: 12 }, { id: "family-doctor", zone: "family", title: "У врача", kind: "lesson", steps: 9, situation: "doctor" }] },
+  { id: "family", title: "Замок Семьи", subtitle: "Семья и друзья", reqLevel: 5, hue: "#8b5cf6", hue2: "#c084fc", ring: false, quests: [{ id: "family-1", zone: "family", title: "Жители замка", kind: "lesson", steps: 9 }, { id: "family-2", zone: "family", title: "Карта комнат", kind: "lesson", steps: 10 }, { id: "family-3", zone: "family", title: "Босс: Теневой Рыцарь", kind: "boss", steps: 12 }, { id: "family-doctor", zone: "family", title: "У врача", kind: "lesson", steps: 9, situation: "doctor" }, { id: "family-home", zone: "family", title: "В комнате", kind: "lesson", steps: 9, situation: "home" }] },
   { id: "actions", title: "Арена Действий", subtitle: "Что ты делаешь сейчас?", reqLevel: 6, hue: "#00e5ff", hue2: "#ff2ec4", ring: true, quests: [{ id: "actions-1", zone: "actions", title: "Тренировка героев", kind: "lesson", steps: 9 }, { id: "actions-2", zone: "actions", title: "Полоса препятствий", kind: "lesson", steps: 10 }, { id: "actions-3", zone: "actions", title: "Босс: Нео-Дракон", kind: "boss", steps: 12 }] },
-  { id: "jobs", title: "Станция Смен", subtitle: "Рабочий день", reqLevel: 6, hue: "#fbbf24", hue2: "#ea580c", ring: false, quests: [{ id: "jobs-1", zone: "jobs", title: "Смена на станции", kind: "lesson", steps: 9 }, { id: "jobs-2", zone: "jobs", title: "Расписание дня", kind: "lesson", steps: 10 }, { id: "jobs-3", zone: "jobs", title: "Босс: Часовой Капитан", kind: "boss", steps: 12 }, { id: "jobs-time", zone: "jobs", title: "Который час", kind: "lesson", steps: 9, situation: "time" }] },
+  { id: "jobs", title: "Станция Смен", subtitle: "Рабочий день", reqLevel: 6, hue: "#fbbf24", hue2: "#ea580c", ring: false, quests: [{ id: "jobs-1", zone: "jobs", title: "Смена на станции", kind: "lesson", steps: 9 }, { id: "jobs-2", zone: "jobs", title: "Расписание дня", kind: "lesson", steps: 10 }, { id: "jobs-3", zone: "jobs", title: "Босс: Часовой Капитан", kind: "boss", steps: 12 }, { id: "jobs-time", zone: "jobs", title: "Который час", kind: "lesson", steps: 9, situation: "time" }, { id: "jobs-school", zone: "jobs", title: "В школе", kind: "lesson", steps: 9, situation: "school" }] },
   { id: "yesterday", title: "Планета Вчера", subtitle: "Где ты был вчера?", reqLevel: 7, hue: "#c084fc", hue2: "#7c3aed", ring: false, quests: [{ id: "yesterday-1", zone: "yesterday", title: "Следы в календаре", kind: "lesson", steps: 9 }, { id: "yesterday-2", zone: "yesterday", title: "Карта чувств", kind: "lesson", steps: 10 }, { id: "yesterday-3", zone: "yesterday", title: "Босс: Хроно-Глитч", kind: "boss", steps: 12 }] },
   { id: "stories", title: "Лес Сказок", subtitle: "Что случилось ночью", reqLevel: 8, hue: "#38bdf8", hue2: "#0369a1", ring: true, quests: [{ id: "stories-1", zone: "stories", title: "След на тропе", kind: "lesson", steps: 9 }, { id: "stories-2", zone: "stories", title: "Конец главы", kind: "lesson", steps: 10 }, { id: "stories-3", zone: "stories", title: "Босс: Сонный Сфинкс", kind: "boss", steps: 12 }] },
   { id: "memories", title: "Остров Воспоминаний", subtitle: "Лучший день года", reqLevel: 9, hue: "#f472b6", hue2: "#db2777", ring: false, quests: [{ id: "memories-1", zone: "memories", title: "Яркий кадр", kind: "lesson", steps: 9 }, { id: "memories-2", zone: "memories", title: "Самый-самый", kind: "lesson", steps: 10 }, { id: "memories-3", zone: "memories", title: "Босс: Архив-Титан", kind: "boss", steps: 12 }] },
@@ -175,6 +192,26 @@ export const SENTENCES: Sentence[] = [
   { id: "s38", en: "I feel tired", ru: "Я чувствую себя усталым", topic: "family", lvl: 2, tokens: ["I", "feel", "tired"], distractor: "feels" },
   { id: "s39", en: "What time is it", ru: "Который час", topic: "jobs", lvl: 2, tokens: ["What", "time", "is", "it"], distractor: "are" },
   { id: "s40", en: "It is three o'clock", ru: "Сейчас три часа", topic: "jobs", lvl: 2, tokens: ["It", "is", "three", "o'clock"], distractor: "are" },
+  { id: "s41", en: "I like winter", ru: "Я люблю зиму", topic: "greet", lvl: 1, tokens: ["I", "like", "winter"], distractor: "likes" },
+  { id: "s42", en: "It is windy today", ru: "Сегодня ветрено", topic: "greet", lvl: 1, tokens: ["It", "is", "windy", "today"], distractor: "are" },
+  { id: "s43", en: "We will play tomorrow", ru: "Мы поиграем завтра", topic: "greet", lvl: 2, tokens: ["We", "will", "play", "tomorrow"], distractor: "played" },
+  { id: "s44", en: "There is a sofa", ru: "Там есть диван", topic: "family", lvl: 1, tokens: ["There", "is", "a", "sofa"], distractor: "are" },
+  { id: "s45", en: "The lamp is on the table", ru: "Лампа на столе", topic: "family", lvl: 2, tokens: ["The", "lamp", "is", "on", "the", "table"], distractor: "under" },
+  { id: "s46", en: "It is a kitchen", ru: "Это кухня", topic: "family", lvl: 2, tokens: ["It", "is", "a", "kitchen"], distractor: "are" },
+  { id: "s47", en: "I help my mother", ru: "Я помогаю маме", topic: "family", lvl: 2, tokens: ["I", "help", "my", "mother"], distractor: "helps" },
+  { id: "s48", en: "The city is noisy", ru: "Город шумный", topic: "animals", lvl: 2, tokens: ["The", "city", "is", "noisy"], distractor: "quiet" },
+  { id: "s49", en: "The village is quiet", ru: "Деревня тихая", topic: "animals", lvl: 2, tokens: ["The", "village", "is", "quiet"], distractor: "noisy" },
+  { id: "s50", en: "Cows live on a farm", ru: "Коровы живут на ферме", topic: "animals", lvl: 2, tokens: ["Cows", "live", "on", "a", "farm"], distractor: "lives" },
+  { id: "s51", en: "I have a pen", ru: "У меня есть ручка", topic: "jobs", lvl: 1, tokens: ["I", "have", "a", "pen"], distractor: "has" },
+  { id: "s52", en: "This is my desk", ru: "Это моя парта", topic: "jobs", lvl: 2, tokens: ["This", "is", "my", "desk"], distractor: "are" },
+  { id: "s53", en: "We have a lesson", ru: "У нас урок", topic: "jobs", lvl: 2, tokens: ["We", "have", "a", "lesson"], distractor: "has" },
+  { id: "s54", en: "My coat is red", ru: "Моё пальто красное", topic: "colors", lvl: 2, tokens: ["My", "coat", "is", "red"], distractor: "are" },
+  { id: "s55", en: "She is reading now", ru: "Она сейчас читает", topic: "actions", lvl: 2, tokens: ["She", "is", "reading", "now"], distractor: "reads" },
+  { id: "s56", en: "She reads every day", ru: "Она читает каждый день", topic: "actions", lvl: 2, tokens: ["She", "reads", "every", "day"], distractor: "reading" },
+  { id: "s57", en: "This is Dad's chair", ru: "Это папин стул", topic: "family", lvl: 3, tokens: ["This", "is", "Dad's", "chair"], distractor: "Dad" },
+  { id: "s58", en: "Give it to him", ru: "Дай это ему", topic: "greet", lvl: 3, tokens: ["Give", "it", "to", "him"], distractor: "he" },
+  { id: "s59", en: "There is some milk", ru: "Есть немного молока", topic: "food", lvl: 2, tokens: ["There", "is", "some", "milk"], distractor: "any" },
+  { id: "s60", en: "I will jump tomorrow", ru: "Я попрыгаю завтра", topic: "actions", lvl: 2, tokens: ["I", "will", "jump", "tomorrow"], distractor: "jumped" },
 ];
 
 export const GAP_TASKS: GapTask[] = [
@@ -210,6 +247,26 @@ export const GAP_TASKS: GapTask[] = [
   { id: "g30", before: "I", after: "tired.", options: ["feel", "feels", "feeling"], answer: "feel", hint: "I feel — я чувствую себя.", topic: "family", lvl: 2 },
   { id: "g31", before: "What", after: "is it?", options: ["time", "times", "timer"], answer: "time", hint: "What time is it? — который час.", topic: "jobs", lvl: 2 },
   { id: "g32", before: "It is three", after: ".", options: ["o'clock", "clocks", "hours"], answer: "o'clock", hint: "three o'clock — три часа ровно.", topic: "jobs", lvl: 2 },
+  { id: "g33", before: "There", after: "a sofa.", options: ["is", "are", "am"], answer: "is", hint: "Один предмет: There is.", topic: "family", lvl: 1 },
+  { id: "g34", before: "There", after: "two lamps.", options: ["are", "is", "am"], answer: "are", hint: "Два и больше: There are.", topic: "family", lvl: 1 },
+  { id: "g35", before: "It", after: "a kitchen.", options: ["is", "are", "am"], answer: "is", hint: "It is — это что. There is — там есть.", topic: "family", lvl: 2 },
+  { id: "g36", before: "The lamp is", after: "the table.", options: ["on", "who", "will"], answer: "on", hint: "on — на. in — в. under — под.", topic: "family", lvl: 2 },
+  { id: "g37", before: "I", after: "winter.", options: ["like", "likes", "liking"], answer: "like", hint: "I / you / we / they → like.", topic: "greet", lvl: 1 },
+  { id: "g38", before: "It", after: "be windy.", options: ["will", "was", "are"], answer: "will", hint: "will + глагол — будущее.", topic: "greet", lvl: 2 },
+  { id: "g39", before: "The city is", after: ".", options: ["noisy", "quiet", "noise"], answer: "noisy", hint: "noisy — шумный. quiet — тихий.", topic: "animals", lvl: 2 },
+  { id: "g40", before: "The city is", after: "than the village.", options: ["noisier", "noisy", "noisiest"], answer: "noisier", hint: "Два места: -er + than.", topic: "animals", lvl: 3 },
+  { id: "g41", before: "I have a", after: ".", options: ["pen", "pens", "penning"], answer: "pen", hint: "a + одно: a pen.", topic: "jobs", lvl: 1 },
+  { id: "g42", before: "We have a", after: ".", options: ["lesson", "lessons", "lessoning"], answer: "lesson", hint: "a lesson — один урок.", topic: "jobs", lvl: 2 },
+  { id: "g43", before: "She is", after: "now.", options: ["reading", "reads", "read"], answer: "reading", hint: "Сейчас: am/is/are + -ing.", topic: "actions", lvl: 2 },
+  { id: "g44", before: "She", after: "every day.", options: ["reads", "reading", "read"], answer: "reads", hint: "Привычка: he/she + -s. Не -ing.", topic: "actions", lvl: 2 },
+  { id: "g45", before: "This is", after: "chair.", options: ["Dad's", "Dad", "Dads"], answer: "Dad's", hint: "Чей? Имя + 's: Dad's chair.", topic: "family", lvl: 3 },
+  { id: "g46", before: "Give it to", after: ".", options: ["him", "he", "his"], answer: "him", hint: "После to — him / her / me, не he.", topic: "greet", lvl: 3 },
+  { id: "g47", before: "There is", after: "milk.", options: ["some", "many", "two"], answer: "some", hint: "Молоко не считаем. There is some milk.", topic: "food", lvl: 2 },
+  { id: "g48", before: "There isn't", after: "juice.", options: ["any", "some", "a"], answer: "any", hint: "В отрицании чаще any, не some.", topic: "food", lvl: 2 },
+  { id: "g49", before: "There is", after: "sugar.", options: ["no", "two", "many"], answer: "no", hint: "no = not any. There is no sugar.", topic: "food", lvl: 3 },
+  { id: "g50", before: "My", after: "is red.", options: ["coat", "coats", "coating"], answer: "coat", hint: "Одно пальто: my coat.", topic: "colors", lvl: 2 },
+  { id: "g51", before: "I", after: "my mother.", options: ["help", "helps", "helping"], answer: "help", hint: "I help — без s.", topic: "family", lvl: 2 },
+  { id: "g52", before: "Cows", after: "on a farm.", options: ["live", "lives", "living"], answer: "live", hint: "They / cows → live без s.", topic: "animals", lvl: 2 },
 ];
 
 export interface SituationDef {
@@ -223,9 +280,13 @@ export interface SituationDef {
 
 export const SITUATIONS: SituationDef[] = [
   { id: "cafe", zone: "food", title: "В кафе", wordIds: ["food-bill", "food-menu", "food-juice"], sentenceIds: ["s33", "s34"], gapIds: ["g25", "g26"] },
-  { id: "shop", zone: "colors", title: "В магазине", wordIds: ["colors-buy", "colors-howmuch", "food-apple"], sentenceIds: ["s35", "s36"], gapIds: ["g27", "g28"] },
+  { id: "shop", zone: "colors", title: "В магазине", wordIds: ["colors-buy", "colors-howmuch", "food-apple", "colors-coat", "colors-hat"], sentenceIds: ["s35", "s36", "s54"], gapIds: ["g27", "g28", "g50"] },
   { id: "doctor", zone: "family", title: "У врача", wordIds: ["family-headache", "family-feel", "jobs-doctor"], sentenceIds: ["s37", "s38"], gapIds: ["g29", "g30"] },
   { id: "time", zone: "jobs", title: "Который час", wordIds: ["jobs-time", "jobs-oclock", "jobs-clock"], sentenceIds: ["s39", "s40"], gapIds: ["g31", "g32"] },
+  { id: "weather", zone: "greet", title: "Погода и планы", wordIds: ["greet-spring", "greet-winter", "greet-windy", "greet-summer"], sentenceIds: ["s41", "s42", "s43"], gapIds: ["g37", "g38"] },
+  { id: "home", zone: "family", title: "В комнате", wordIds: ["family-sofa", "family-kitchen", "family-lamp", "family-fridge", "family-help"], sentenceIds: ["s44", "s45", "s46", "s47"], gapIds: ["g33", "g34", "g35", "g36"] },
+  { id: "town", zone: "animals", title: "Город и село", wordIds: ["animals-city", "animals-village", "animals-farm", "animals-cow", "animals-quiet"], sentenceIds: ["s48", "s49", "s50"], gapIds: ["g39", "g40", "g52"] },
+  { id: "school", zone: "jobs", title: "В школе", wordIds: ["jobs-pen", "jobs-desk", "jobs-lesson", "jobs-english", "jobs-maths"], sentenceIds: ["s51", "s52", "s53"], gapIds: ["g41", "g42"] },
 ];
 
 export const SITUATION_BY_ID: Record<SituationId, SituationDef> = Object.fromEntries(SITUATIONS.map((s) => [s.id, s])) as Record<SituationId, SituationDef>;
@@ -270,6 +331,14 @@ export const GRAMMAR_TIPS: { title: string; text: string }[] = [
   { title: "some / any", text: "There are some apples. В вопросах и отрицаниях чаще any." },
   { title: "сравнение -er", text: "Два предмета: bigger / taller + than. A giraffe is bigger than a cat." },
   { title: "have to", text: "Обязанность: I have to help. He has to get up." },
+  { title: "there is / there are", text: "Один: There is a sofa. Два и больше: There are two lamps." },
+  { title: "There is и It is", text: "There is — там есть. It is — это что: It is a kitchen." },
+  { title: "Simple или Continuous", text: "Привычка: She reads every day. Сейчас: She is reading now." },
+  { title: "Чей? 's", text: "Имя + 's: Dad's chair — папин стул." },
+  { title: "him / her / me", text: "После to и for: Give it to him. Не he." },
+  { title: "some / any / no", text: "Есть: some. Нет / вопрос: any. no = not any." },
+  { title: "Можно ли посчитать?", text: "a pen, two pens. milk / juice / sugar — some, не two." },
+  { title: "will", text: "Будущее: will + глагол. It will be windy. I will jump." },
 ];
 
 export const VOLT_PRAISE = ["Мощно! Ты заряжен на 100%!", "Вот это точность!", "Нейроны сверкают! Верно!", "Ты взломал этот код!", "Супер! Даже боссы дрожат!", "Идеальный выстрел!"];

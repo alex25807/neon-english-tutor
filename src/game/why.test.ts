@@ -18,6 +18,13 @@ describe("stepWhy", () => {
     expect(why.example).toContain("bill");
   });
 
+  it("explains a there-is gap in one kid line", () => {
+    const task = GAP_TASKS.find((g) => g.id === "g33")!;
+    const why = stepWhy({ kind: "gap", task });
+    expect(why.why.toLowerCase()).toContain("there is");
+    expect(why.example.toLowerCase()).toContain("sofa");
+  });
+
   it("falls back to the word lemma for a choice step", () => {
     const word = WORDS.find((w) => w.id === "food-juice")!;
     const why = stepWhy({ kind: "ruToEn", word, options: [word.en] });

@@ -1,6 +1,6 @@
 export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "actions" | "jobs" | "yesterday" | "stories" | "memories" | "trips";
 
-export type SituationId = "cafe" | "shop" | "doctor" | "time";
+export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school";
 
 export interface Word {
   id: string;

@@ -35,6 +35,12 @@ export const SPEAK_SCRIPT: SpeakPrompt[] = [
   { id: "i-am-skating", kind: "repeat", en: "I am skating", ru: "я катаюсь на коньках", hint: "Present Continuous" },
   { id: "he-is-a-vet", kind: "repeat", en: "He is a vet", ru: "он ветеринар", hint: "Назови профессию" },
   { id: "i-would-like-a-salad", kind: "repeat", en: "I would like a salad", ru: "я хотел бы салат", hint: "Заказ еды" },
+  { id: "i-like-winter", kind: "repeat", en: "I like winter", ru: "я люблю зиму", hint: "Время года" },
+  { id: "there-is-a-sofa", kind: "repeat", en: "There is a sofa", ru: "там есть диван", hint: "There is — там есть" },
+  { id: "the-city-is-noisy", kind: "repeat", en: "The city is noisy", ru: "город шумный", hint: "Город и село" },
+  { id: "i-have-a-pen", kind: "repeat", en: "I have a pen", ru: "у меня есть ручка", hint: "Школьная вещь" },
+  { id: "she-is-reading-now", kind: "repeat", en: "She is reading now", ru: "она сейчас читает", hint: "Сейчас, не каждый день" },
+  { id: "give-it-to-him", kind: "repeat", en: "Give it to him", ru: "дай это ему", hint: "him, не he" },
 ];
 
 export const DICTATION_SCRIPT: SpeakPrompt[] = [
@@ -46,6 +52,10 @@ export const DICTATION_SCRIPT: SpeakPrompt[] = [
   { id: "d-oclock", kind: "dictation", en: "It is three o'clock", ru: "сейчас три часа", hint: "Диктант: назови время" },
   { id: "d-tired", kind: "dictation", en: "I feel tired", ru: "я чувствую себя усталым", hint: "Диктант: как ты себя чувствуешь" },
   { id: "d-headache", kind: "dictation", en: "I have a headache", ru: "у меня болит голова", hint: "Диктант: короткая фраза, не совет врача" },
+  { id: "d-windy", kind: "dictation", en: "It is windy today", ru: "сегодня ветрено", hint: "Диктант: погода" },
+  { id: "d-sofa", kind: "dictation", en: "There is a sofa", ru: "там есть диван", hint: "Диктант: there is" },
+  { id: "d-pen", kind: "dictation", en: "I have a pen", ru: "у меня есть ручка", hint: "Диктант: школьная фраза" },
+  { id: "d-reads", kind: "dictation", en: "She reads every day", ru: "она читает каждый день", hint: "Диктант: привычка, не сейчас" },
 ];
 
 export interface MinimalPair {
