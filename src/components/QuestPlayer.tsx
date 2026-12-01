@@ -67,7 +67,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
 
   const ex = run[idx];
   const sceneId = quest?.situation ? (SITUATION_BY_ID[quest.situation]?.scene ?? SITUATION_SCENE[quest.situation]) : undefined;
-  const showScene = Boolean(sceneId && phase === "task" && ex.kind !== "read" && ex.kind !== "dialogue" && ex.kind !== "monologue" && ex.kind !== "write");
+  const showScene = Boolean(sceneId && phase === "task" && ex.kind !== "read");
 
   useEffect(() => {
     const line = ex.kind === "gap" && ex.task.voltHint ? ex.task.voltHint : VOLT_INTRO_LINES[ex.kind];

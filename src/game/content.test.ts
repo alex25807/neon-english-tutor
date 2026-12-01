@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
-import { SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
+import { PICTURE_SITUATIONS, SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
 
 describe("word bank", () => {
   it("gives every word a unique id, unique English lemma, and an emoji", () => {
@@ -84,6 +84,16 @@ describe("galaxy map", () => {
     }
     expect(SITUATION_SCENE.compare).toBe("compare");
     expect(SITUATION_SCENE.book).toBe("room");
+    expect(SITUATION_SCENE.town).toBe("farm");
+    expect(SITUATION_SCENE.doctor).toBe("doctor");
+    expect(SITUATION_SCENE.time).toBe("clock");
+    expect(SITUATION_SCENE.talk).toBe("hello");
+    for (const id of PICTURE_SITUATIONS) {
+      const sit = SITUATIONS.find((s) => s.id === id)!;
+      expect(sit.scene).toBeTruthy();
+      expect(SCENE_CAPTION[sit.scene!]).toBeTruthy();
+    }
+    expect(Object.keys(SCENE_CAPTION)).toHaveLength(16);
     const greetBook = ZONES.find((z) => z.id === "greet")!.quests.find((q) => q.id === "greet-book");
     expect(greetBook?.situation).toBe("book");
     expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.id === "stories-book" && q.readingId === "book-park")).toBe(true);
