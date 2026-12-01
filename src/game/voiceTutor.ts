@@ -41,6 +41,10 @@ export const SPEAK_SCRIPT: SpeakPrompt[] = [
   { id: "i-have-a-pen", kind: "repeat", en: "I have a pen", ru: "у меня есть ручка", hint: "Школьная вещь" },
   { id: "she-is-reading-now", kind: "repeat", en: "She is reading now", ru: "она сейчас читает", hint: "Сейчас, не каждый день" },
   { id: "give-it-to-him", kind: "repeat", en: "Give it to him", ru: "дай это ему", hint: "him, не he" },
+  { id: "yes-i-do", kind: "repeat", en: "Yes, I do", ru: "да", hint: "Короткий ответ: Yes, I do" },
+  { id: "no-i-didnt", kind: "repeat", en: "No, I didn't", ru: "нет", hint: "Короткий ответ: No, I didn't" },
+  { id: "yes-she-does", kind: "repeat", en: "Yes, she does", ru: "да, она", hint: "Короткий ответ с she: does" },
+  { id: "no-he-didnt", kind: "repeat", en: "No, he didn't", ru: "нет, он не", hint: "Короткий ответ про вчера" },
 ];
 
 export const DICTATION_SCRIPT: SpeakPrompt[] = [
@@ -56,6 +60,8 @@ export const DICTATION_SCRIPT: SpeakPrompt[] = [
   { id: "d-sofa", kind: "dictation", en: "There is a sofa", ru: "там есть диван", hint: "Диктант: there is" },
   { id: "d-pen", kind: "dictation", en: "I have a pen", ru: "у меня есть ручка", hint: "Диктант: школьная фраза" },
   { id: "d-reads", kind: "dictation", en: "She reads every day", ru: "она читает каждый день", hint: "Диктант: привычка, не сейчас" },
+  { id: "d-did-eat", kind: "dictation", en: "Did she eat the cake", ru: "она ела торт?", hint: "Диктант: Did + голый глагол" },
+  { id: "d-does-like", kind: "dictation", en: "Does he like milk", ru: "он любит молоко?", hint: "Диктант: Does + голый глагол" },
 ];
 
 export interface MinimalPair {

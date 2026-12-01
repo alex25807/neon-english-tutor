@@ -39,6 +39,12 @@ const WORD_WHY: Record<string, WhyLine> = {
   "jobs-maths": { why: "Maths — математика.", example: "I like Maths." },
   "colors-coat": { why: "coat — пальто. Одежда в магазин.", example: "My coat is red." },
   "colors-hat": { why: "hat — шапка. Надевают на голову.", example: "I buy a hat." },
+  "actions-now": { why: "now — сейчас, не каждый день.", example: "She is jumping now." },
+  "actions-everyday": { why: "every day — каждый день, привычка.", example: "He jumps every day." },
+  "food-picnic": { why: "picnic — пикник. Еда на траве.", example: "We eat cake at the picnic." },
+  "jobs-always": { why: "always — всегда. Это привычка.", example: "I always go to school." },
+  "jobs-usually": { why: "usually — обычно. Почти всегда.", example: "He usually eats bread." },
+  "jobs-sometimes": { why: "sometimes — иногда. Не каждый день.", example: "We sometimes play in the park." },
   "animals-bigger": { why: "bigger — больше. big → bigger: две g.", example: "A giraffe is bigger than a cat." },
   "animals-big": { why: "big — большой. Сравниваем: bigger than.", example: "A giraffe is bigger than a cat." },
   "animals-smaller": { why: "smaller — меньше. Два зверя: -er + than.", example: "A mouse is smaller than a lion." },
@@ -80,14 +86,42 @@ const SENTENCE_WHY: Record<string, WhyLine> = {
   s58: { why: "to him — ему. Не he.", example: "Give it to him." },
   s59: { why: "some milk — молоко не считаем.", example: "There is some milk." },
   s60: { why: "will jump — будущее, не jumped.", example: "I will jump tomorrow." },
-  s61: { why: "smaller than — меньше, чем. Не smallest.", example: "A mouse is smaller than a lion." },
-  s62: { why: "taller than — выше, чем. Два человека.", example: "Dad is taller than the baby." },
-  s63: { why: "faster than — быстрее, чем. Два зверя.", example: "A fox is faster than a hippo." },
-  s64: { why: "longer than — длиннее, чем.", example: "A snake is longer than a fish." },
-  s65: { why: "better than — лучше. good → better.", example: "This cake is better than milk." },
-  s66: { why: "worse than — хуже. bad → worse.", example: "Rain is worse than sun." },
-  s67: { why: "bigger than — больше, чем. Две g.", example: "The giraffe is bigger than a cat." },
-  s68: { why: "more beautiful than — длинное слово.", example: "The bird is more beautiful than the frog." },
+  s61: { why: "usually — привычка. He eats, не ate.", example: "He usually eats bread." },
+  s62: { why: "sometimes — иногда. We play без -s.", example: "We sometimes play in the park." },
+  s63: { why: "is jumping now — прямо сейчас.", example: "She is jumping now." },
+  s64: { why: "jumps every day — привычка, не now.", example: "He jumps every day." },
+  s65: { why: "yesterday → was, не am.", example: "I was tired yesterday." },
+  s66: { why: "ago — сколько дней назад.", example: "He cooked pizza two days ago." },
+  s67: { why: "will swim tomorrow — ещё будет.", example: "They will swim tomorrow." },
+  s68: { why: "Did + eat. Не ate.", example: "Did she eat the cake?" },
+  s69: { why: "Does + like. Не likes.", example: "Does he like milk?" },
+  s70: { why: "Did + play. Не played.", example: "Did they play in the park?" },
+  s71: { why: "Does + swim. Не swims.", example: "Does she swim?" },
+  s72: { why: "is playing now — сейчас в парке.", example: "He is playing in the park now." },
+  s73: { why: "plays every day — привычка.", example: "He plays in the park every day." },
+  s74: { why: "are eating now — пикник сейчас.", example: "We are eating at the picnic now." },
+  s75: { why: "eat at the picnic — привычка.", example: "We eat cake at the picnic." },
+  s76: { why: "are swimming now — море сейчас.", example: "They are swimming in the sea now." },
+  s77: { why: "swim every day — привычка в море.", example: "They swim in the sea every day." },
+  s78: { why: "going to — план пойти в зоопарк.", example: "I am going to visit the zoo." },
+  s79: { why: "will — прогноз погоды, не план.", example: "It will be rainy tomorrow." },
+  s80: { why: "going to take — план взять палатку.", example: "We are going to take a tent." },
+  s81: { why: "will help — обещание, не план.", example: "I will help you." },
+  s82: { why: "Do you…? Вопрос с you.", example: "Do you like winter?" },
+  s83: { why: "Does she go — go без -s.", example: "Does she go to school?" },
+  s84: { why: "Did he play — play без -ed.", example: "Did he play yesterday?" },
+  s85: { why: "Will they play — завтра.", example: "Will they play tomorrow?" },
+  s86: { why: "I don't — минус без doesn't.", example: "I don't like milk." },
+  s87: { why: "She doesn't — минус для she.", example: "She doesn't like pizza." },
+  s88: { why: "didn't go — минус вчера, go голый.", example: "We didn't go home." },
+  s89: { why: "smaller than — меньше, чем. Не smallest.", example: "A mouse is smaller than a lion." },
+  s90: { why: "taller than — выше, чем. Два человека.", example: "Dad is taller than the baby." },
+  s91: { why: "faster than — быстрее, чем. Два зверя.", example: "A fox is faster than a hippo." },
+  s92: { why: "longer than — длиннее, чем.", example: "A snake is longer than a fish." },
+  s93: { why: "better than — лучше. good → better.", example: "This cake is better than milk." },
+  s94: { why: "worse than — хуже. bad → worse.", example: "Rain is worse than sun." },
+  s95: { why: "bigger than — больше, чем. Две g.", example: "The giraffe is bigger than a cat." },
+  s96: { why: "more beautiful than — длинное слово.", example: "The bird is more beautiful than the frog." },
 };
 
 function exampleForWord(word: Word): string {
@@ -112,6 +146,10 @@ function whyForSentence(sentence: Sentence): WhyLine {
 export function stepWhy(ex: Exercise): WhyLine {
   if (ex.kind === "gap") {
     const t = ex.task;
+    if (t.factory) {
+      const made = t.factory.target === "plus" ? t.factory.plus : t.factory.target === "minus" ? t.factory.minus : t.factory.question;
+      return { why: t.hint, example: made };
+    }
     const example = `${t.before} ${t.answer} ${t.after}`.replace(/\s+/g, " ").trim();
     return { why: t.hint, example };
   }

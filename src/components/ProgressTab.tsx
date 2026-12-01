@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ACHIEVEMENTS, WORDS, ZONES } from "../game/content";
+import { ACHIEVEMENTS, SENTENCES, TIME_MAP, WORDS, ZONES } from "../game/content";
 import { bossesDownCount, DAILY_CHEST_COINS, EXTRA_HEART_COST, levelInfo, masteredCount, questDoneCount, starsCount } from "../game/engine";
 import { speak } from "../game/speech";
 import type { GameState } from "../game/types";
@@ -32,6 +32,28 @@ export default function ProgressTab({ state, chestReady, onClaimChest, onBuyHear
         <div className="grid grid-cols-2 gap-4 mt-4">
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-goldy">{quests}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Квестов пройдено</div></div>
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-pinky">{bosses}/{ZONES.length}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Боссов побеждено</div></div>
+        </div>
+      </div>
+      <div className="bg-deep/90 border-2 border-neon/40 rounded-3xl p-6">
+        <h3 className="font-display text-lg text-neon neon-cyan uppercase">Карта времени Вольта</h3>
+        <p className="text-white/60 font-bold text-xs mt-2">Три окошка: вчера, сейчас и завтра. Без сложных времён.</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          {TIME_MAP.map((col) => {
+            const example = SENTENCES.find((s) => s.id === col.exampleId);
+            return (
+              <div key={col.id} className="bg-panel border-2 border-edge rounded-xl p-4">
+                <div className="font-display text-sm text-goldy uppercase tracking-widest">{col.title}</div>
+                <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/40 mt-1">{col.forms}</div>
+                <p className="text-white/70 font-bold text-xs mt-3">{col.tip}</p>
+                {example && (
+                  <div className="mt-3">
+                    <div className="font-extrabold text-sm text-white">{example.en}</div>
+                    <div className="text-[11px] font-bold text-white/50 mt-0.5">{example.ru}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
       <div className="bg-deep/90 border-2 border-goldy/40 rounded-3xl p-6">

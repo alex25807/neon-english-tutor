@@ -197,7 +197,7 @@ describe("questStartHearts", () => {
 describe("situation quests", () => {
   it("puts cafe/shop/doctor/time flavor into build, gap and speak", () => {
     const state = { ...defaultState(), xp: 400 };
-    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare"] as const) {
+    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare", "markers", "duel", "plans", "diddoes", "ask"] as const) {
       const sit = SITUATION_BY_ID[id];
       const zone = ZONES.find((z) => z.id === sit.zone)!;
       const quest = zone.quests.find((q) => q.situation === id)!;

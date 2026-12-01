@@ -3,7 +3,7 @@ import { VOLT_INTRO_LINES, VOLT_OOPS, VOLT_PRAISE } from "../game/content";
 import { buildQuestRun, buildReviewRun, matchStepResults, questStartHearts, shuffle } from "../game/engine";
 import { stepWhy } from "../game/why";
 import { pickBestHeard, speak, speechMatches, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
-import type { Exercise, FinishPayload, GameState, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
+import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
 import { IconArrowRight, IconBoss, IconCheck, IconHeart, IconMic, IconRefresh, IconSpeaker, IconX, VoltRobot } from "./icons";
 import { Bar, Confetti, Modal, NeonButton, StarRow } from "./ui";
 
@@ -65,7 +65,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   const ex = run[idx];
 
   useEffect(() => {
-    const line = VOLT_INTRO_LINES[ex.kind];
+    const line = ex.kind === "gap" && ex.task.voltHint ? ex.task.voltHint : VOLT_INTRO_LINES[ex.kind];
     setVolt({ text: line, mood: "cool" });
     let dead = false;
     (async () => { if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(line, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (dead || !settings.voiceOn) return; if (ex.kind === "intro" || ex.kind === "listenChoice" || ex.kind === "speak") speak(ex.word.en, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "match") speak(ex.pairs.map((p) => p.en).join(", "), { rate: settings.rate, gender: settings.voiceGender }); })();
@@ -170,7 +170,14 @@ function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntr
     const shown = ex.kind === "listenChoice" ? null : ex.kind === "ruToEn" ? ex.word.ru.toUpperCase() : ex.word.en;
     return (<ChoiceTask prompt={prompt} shown={shown} options={ex.options} correct={ex.kind === "ruToEn" ? ex.word.en : ex.word.ru} rate={rate} gender={gender} bigPlay={ex.kind === "listenChoice"} playText={ex.kind === "listenChoice" ? ex.word.en : undefined} onPick={(opt) => judge(opt === (ex.kind === "ruToEn" ? ex.word.en : ex.word.ru), { word: ex.word, info: `${ex.word.en} — ${ex.word.ru}`, enAfter: ex.word.en })} />);
   }
-  if (ex.kind === "gap") { const t = ex.task; return (<ChoiceTask prompt="Заполни пропуск" shown={`${t.before} ___ ${t.after}`.trim()} shownSmall options={t.options} correct={t.answer} rate={rate} gender={gender} onPick={(opt) => judge(opt === t.answer, { info: `${t.before} ${t.answer} ${t.after}`.replace(/\s+/g, " ").trim() })} />); }
+  if (ex.kind === "gap") {
+    const t = ex.task;
+    if (t.factory) {
+      const made = t.factory.target === "plus" ? t.factory.plus : t.factory.target === "minus" ? t.factory.minus : t.factory.question;
+      return (<FactoryTask task={t} onPick={(opt) => judge(opt === t.answer, { info: made, enAfter: made })} />);
+    }
+    return (<ChoiceTask prompt="Заполни пропуск" shown={`${t.before} ___ ${t.after}`.trim()} shownSmall options={t.options} correct={t.answer} rate={rate} gender={gender} onPick={(opt) => judge(opt === t.answer, { info: `${t.before} ${t.answer} ${t.after}`.replace(/\s+/g, " ").trim() })} />);
+  }
   if (ex.kind === "spell") return (<div className="anim-slide-up"><TaskHeader title="Собери слово из букв" sub={`Перевод: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} /><Speller word={ex.word} tiles={ex.tiles} onDone={(ok) => judge(ok, { word: ex.word, info: `${ex.word.en} — ${ex.word.ru}`, enAfter: ex.word.en })} /></div>);
   if (ex.kind === "match") return (<div className="anim-slide-up"><TaskHeader title="Соедини пары" sub="Английский + русский" /><Matcher pairs={ex.pairs} onWrongPair={onMatchPenalty} onAllMatched={(errorIds) => { const result = matchStepResults(ex.pairs, errorIds); judge(result.allCorrect, { wordResults: result.wordResults, wrongWordList: result.wrongWords, info: result.allCorrect ? "Все пары собраны!" : result.wrongWords.map((w) => `${w.en} — ${w.ru}`).join(", ") }); }} /></div>);
   if (ex.kind === "build") return (<div className="anim-slide-up"><TaskHeader title="Собери предложение" sub={`Перевод: ${ex.sentence.ru}`} rate={rate} gender={gender} enText={ex.sentence.en} /><Builder sentence={ex.sentence} tiles={ex.tiles} onDone={(ok) => judge(ok, { info: `${ex.sentence.en} — ${ex.sentence.ru}`, enAfter: ex.sentence.en })} /></div>);
@@ -179,6 +186,41 @@ function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntr
 
 function TaskHeader({ title, sub, rate, gender, enText, bigPlay }: { title: string; sub: string; rate?: number; gender?: "male" | "female" | "default"; enText?: string; bigPlay?: boolean }) {
   return (<div className="text-center mb-6"><span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{title}</span><div className="flex items-center justify-center gap-3 mt-3"><span className="font-display text-2xl md:text-3xl text-goldy neon-gold">{sub}</span>{(bigPlay || enText) && rate !== undefined && <button onClick={() => enText && speak(enText, { rate, gender: gender ?? "default" })} className="btn-arcade w-11 h-11 rounded-xl bg-panel2 border-2 border-neon/60 text-neon flex items-center justify-center shrink-0" aria-label="Прослушать"><IconSpeaker className="w-5 h-5" /></button>}</div></div>);
+}
+
+function FactoryTask({ task, onPick }: { task: GapTask; onPick: (opt: string) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const f = task.factory!;
+  const prompt = f.target === "plus" ? "Оставь плюс (+)" : f.target === "minus" ? "Сделай минус (−)" : "Сделай вопрос (?)";
+  const buttons: { opt: string; label: string }[] = [
+    { opt: "+", label: "плюс" },
+    { opt: "−", label: "минус" },
+    { opt: "?", label: "вопрос" },
+  ];
+  return (
+    <div className="anim-slide-up text-center">
+      <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">Фабрика + / − / ?</span>
+      <div className="font-display text-lg text-goldy neon-gold mt-3">{prompt}</div>
+      <div className="font-display text-2xl md:text-3xl text-white mt-2" style={{ textShadow: "0 0 20px rgba(255,214,10,0.35)" }}>{f.base}</div>
+      <div className="grid grid-cols-3 gap-3 mt-6">
+        {buttons.map((b) => {
+          const isPicked = picked === b.opt;
+          const isCorrect = picked && b.opt === task.answer;
+          return (
+            <button
+              key={b.opt}
+              onClick={() => { if (picked) return; setPicked(b.opt); onPick(b.opt); }}
+              disabled={!!picked}
+              className={`btn-arcade rounded-2xl border-2 px-3 py-4 font-extrabold transition-colors ${isCorrect ? "border-limey bg-limey/15 text-limey shadow-[0_0_18px_rgba(163,255,18,0.4)]" : isPicked ? "border-hot bg-hot/15 text-hot anim-shake" : "border-edge bg-panel text-white hover:border-neon/70 hover:bg-panel2"}`}
+            >
+              <span className="font-display text-4xl block leading-none">{b.opt}</span>
+              <span className="text-[11px] uppercase tracking-widest mt-2 block text-white/50">{b.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function ChoiceTask({ prompt, shown, options, correct, rate, gender, onPick, bigPlay, shownSmall, playText }: { prompt: string; shown: string | null; options: string[]; correct: string; rate: number; gender?: "male" | "female" | "default"; onPick: (opt: string) => void; bigPlay?: boolean; shownSmall?: boolean; playText?: string }) {

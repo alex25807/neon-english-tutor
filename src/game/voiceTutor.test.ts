@@ -36,6 +36,14 @@ describe("speak prompts", () => {
     expect(SPEAK_SCRIPT.some((p) => p.id === first.id)).toBe(true);
   });
 
+  it("keeps short answers in the speak script", () => {
+    expect(SPEAK_SCRIPT.some((p) => p.en === "Yes, I do")).toBe(true);
+    expect(SPEAK_SCRIPT.some((p) => p.en === "No, I didn't")).toBe(true);
+    const yes = voiceFeedback("Yes, I do", "Yes, I do");
+    expect(yes.stars).toBe(3);
+    expect(yes.ok).toBe(true);
+  });
+
   it("does not immediately repeat a used prompt when others remain", () => {
     const used = SPEAK_SCRIPT.slice(0, 3).map((p) => p.id);
     const next = nextSpeakPrompt(defaultState(), used);

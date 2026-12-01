@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, WORD_BY_ID, WORDS, ZONES } from "./content";
+import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
 
 describe("word bank", () => {
   it("gives every word a unique id, unique English lemma, and an emoji", () => {
@@ -52,6 +52,7 @@ describe("galaxy map", () => {
     }
     expect(SITUATIONS.map((s) => s.id)).toEqual([
       "cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare",
+      "markers", "duel", "plans", "diddoes", "ask",
     ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
@@ -62,11 +63,41 @@ describe("galaxy map", () => {
     expect(ZONES.find((z) => z.id === "animals")?.quests.some((q) => q.situation === "town")).toBe(true);
     expect(ZONES.find((z) => z.id === "jobs")?.quests.some((q) => q.situation === "school")).toBe(true);
     expect(ZONES.find((z) => z.id === "animals")?.quests.some((q) => q.situation === "compare")).toBe(true);
+    expect(ZONES.find((z) => z.id === "jobs")?.quests.some((q) => q.situation === "markers")).toBe(true);
+    expect(ZONES.find((z) => z.id === "actions")?.quests.some((q) => q.situation === "duel")).toBe(true);
+    expect(ZONES.find((z) => z.id === "trips")?.quests.some((q) => q.situation === "plans")).toBe(true);
+    expect(ZONES.find((z) => z.id === "memories")?.quests.some((q) => q.situation === "diddoes")).toBe(true);
+    expect(ZONES.find((z) => z.id === "yesterday")?.quests.some((q) => q.situation === "ask")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);
       for (const id of sit.gapIds) expect(GAP_TASKS.some((g) => g.id === id)).toBe(true);
     }
+  });
+});
+
+describe("tense drills", () => {
+  it("keeps Volt's time map to past, now and future with bank examples", () => {
+    expect(TIME_MAP.map((c) => c.id)).toEqual(["past", "now", "future"]);
+    for (const col of TIME_MAP) {
+      expect(SENTENCES.some((s) => s.id === col.exampleId)).toBe(true);
+      expect(col.title.length).toBeGreaterThan(2);
+      expect(col.forms.length).toBeGreaterThan(2);
+    }
+  });
+
+  it("adds marker, did/does, duel and factory gaps without copying Did he see", () => {
+    expect(GAP_TASKS.some((g) => g.id === "g16" && g.before === "Did he" && g.answer === "see")).toBe(true);
+    expect(GAP_TASKS.some((g) => g.id === "g61" && g.answer === "eat")).toBe(true);
+    expect(GAP_TASKS.some((g) => g.voltHint?.includes("сейчас или каждый день"))).toBe(true);
+    const factory = GAP_TASKS.filter((g) => g.factory);
+    expect(factory.length).toBeGreaterThanOrEqual(6);
+    expect(factory.some((g) => g.factory?.target === "plus")).toBe(true);
+    expect(factory.some((g) => g.factory?.target === "minus")).toBe(true);
+    expect(factory.some((g) => g.factory?.target === "question")).toBe(true);
+    expect(GAP_TASKS.some((g) => g.id === "g66" && g.answer === "is playing")).toBe(true);
+    expect(GAP_TASKS.some((g) => g.id === "g69" && g.answer === "going")).toBe(true);
+    expect(GAP_TASKS.some((g) => g.id === "g70" && g.answer === "will")).toBe(true);
   });
 });
 
@@ -94,7 +125,7 @@ describe("comparatives lesson", () => {
     const trio = GAP_TASKS.find((g) => g.id === "g23")!;
     expect(new Set(trio.options)).toEqual(new Set(["big", "bigger", "biggest"]));
     expect(trio.answer).toBe("bigger");
-    const irregular = GAP_TASKS.find((g) => g.id === "g58")!;
+    const irregular = GAP_TASKS.find((g) => g.id === "g92")!;
     expect(irregular.answer).toBe("better");
     expect(irregular.options).toEqual(expect.arrayContaining(["better", "best", "good"]));
   });

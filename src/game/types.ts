@@ -1,6 +1,16 @@
 export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "actions" | "jobs" | "yesterday" | "stories" | "memories" | "trips";
 
-export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare";
+export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare" | "markers" | "duel" | "plans" | "diddoes" | "ask";
+
+export type FactoryTarget = "plus" | "minus" | "question";
+
+export interface FactorySpec {
+  base: string;
+  plus: string;
+  minus: string;
+  question: string;
+  target: FactoryTarget;
+}
 
 export interface Word {
   id: string;
@@ -50,6 +60,8 @@ export interface GapTask {
   hint: string;
   topic: TopicId;
   lvl: 1 | 2 | 3;
+  voltHint?: string;
+  factory?: FactorySpec;
 }
 
 export interface CardState {

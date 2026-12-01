@@ -25,6 +25,20 @@ describe("stepWhy", () => {
     expect(why.example.toLowerCase()).toContain("sofa");
   });
 
+  it("explains a factory question with the made sentence", () => {
+    const task = GAP_TASKS.find((g) => g.id === "g83")!;
+    const why = stepWhy({ kind: "gap", task });
+    expect(why.why.toLowerCase()).toContain("did");
+    expect(why.example.toLowerCase()).toContain("did he play");
+  });
+
+  it("keeps the Did already-in-the-past why-line", () => {
+    const task = GAP_TASKS.find((g) => g.id === "g61")!;
+    const why = stepWhy({ kind: "gap", task });
+    expect(why.why).toContain("Did уже в прошлом");
+    expect(why.example.toLowerCase()).toContain("eat");
+  });
+
   it("explains an -er than gap in one kid line", () => {
     const task = GAP_TASKS.find((g) => g.id === "g23")!;
     const why = stepWhy({ kind: "gap", task });
