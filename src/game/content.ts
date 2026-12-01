@@ -343,6 +343,7 @@ export const GAP_TASKS: GapTask[] = [
   { id: "g83", before: "He played yesterday", after: "", options: ["+", "−", "?"], answer: "?", hint: "Вопрос про вчера: Did he play…?", topic: "yesterday", lvl: 2, voltHint: "Сделай плюс, минус или вопрос.", factory: { base: "He played yesterday", plus: "He played yesterday", minus: "He didn't play yesterday", question: "Did he play yesterday?", target: "question" } },
   { id: "g84", before: "He played yesterday", after: "", options: ["+", "−", "?"], answer: "−", hint: "Минус про вчера: didn't + play.", topic: "yesterday", lvl: 2, voltHint: "Сделай плюс, минус или вопрос.", factory: { base: "He played yesterday", plus: "He played yesterday", minus: "He didn't play yesterday", question: "Did he play yesterday?", target: "minus" } },
   { id: "g85", before: "I like pizza", after: "", options: ["+", "−", "?"], answer: "+", hint: "Плюс: I like pizza. Так и оставляем.", topic: "greet", lvl: 2, voltHint: "Сделай плюс, минус или вопрос.", factory: { base: "I like pizza", plus: "I like pizza", minus: "I don't like pizza", question: "Do you like pizza?", target: "plus" } },
+  { id: "g86", before: "He played yesterday", after: "", options: ["+", "−", "?"], answer: "+", hint: "Плюс: He played yesterday. Так и оставляем.", topic: "yesterday", lvl: 2, voltHint: "Сделай плюс, минус или вопрос.", factory: { base: "He played yesterday", plus: "He played yesterday", minus: "He didn't play yesterday", question: "Did he play yesterday?", target: "plus" } },
   { id: "g87", before: "A mouse is", after: "than a lion.", options: ["smaller", "smallest", "small"], answer: "smaller", hint: "Два зверя: -er + than. Не smallest.", topic: "animals", lvl: 2 },
   { id: "g88", before: "Dad is", after: "than the baby.", options: ["taller", "tallest", "tall"], answer: "taller", hint: "Два человека: -er + than.", topic: "animals", lvl: 2 },
   { id: "g89", before: "The frog is", after: "than the horse.", options: ["shorter", "shortest", "short"], answer: "shorter", hint: "Два зверя: short → shorter + than.", topic: "animals", lvl: 2 },
@@ -377,7 +378,7 @@ export const SITUATIONS: SituationDef[] = [
   { id: "duel", zone: "actions", title: "Привычка или сейчас", wordIds: ["actions-now", "actions-everyday", "food-picnic", "actions-play"], sentenceIds: ["s72", "s73", "s74"], gapIds: ["g66", "g67", "g68"] },
   { id: "plans", zone: "trips", title: "План или погода", wordIds: ["trips-tomorrow", "trips-rainy", "trips-tent", "trips-sunny"], sentenceIds: ["s78", "s79", "s80"], gapIds: ["g69", "g70", "g71"] },
   { id: "diddoes", zone: "memories", title: "Голый глагол", wordIds: ["memories-saw", "memories-ate", "memories-went"], sentenceIds: ["s68", "s70"], gapIds: ["g61", "g62", "g65"] },
-  { id: "ask", zone: "yesterday", title: "Фабрика + − ?", wordIds: ["yesterday-yesterday", "yesterday-school", "yesterday-home"], sentenceIds: ["s84", "s88"], gapIds: ["g74", "g77", "g83"] },
+  { id: "ask", zone: "yesterday", title: "Фабрика + − ?", wordIds: ["yesterday-yesterday", "yesterday-school", "yesterday-home"], sentenceIds: ["s84", "s88"], gapIds: ["g83", "g84", "g86"] },
 ];
 
 export const TIME_MAP: { id: "past" | "now" | "future"; title: string; forms: string; tip: string; exampleId: string }[] = [
