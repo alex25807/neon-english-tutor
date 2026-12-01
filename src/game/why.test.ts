@@ -47,6 +47,20 @@ describe("stepWhy", () => {
     expect(why.example.toLowerCase()).toContain("bigger");
   });
 
+  it("explains a dialogue step with a kid line", () => {
+    const why = stepWhy({
+      kind: "dialogue",
+      script: {
+        id: "talk-hello",
+        title: "Давай поздороваемся",
+        npc: "Вольт",
+        turns: [{ speaker: "me", en: "I am fine, thank you.", ru: "Я в порядке", choices: [{ en: "I am fine, thank you.", ru: "ok", ok: true }] }],
+      },
+    });
+    expect(why.why.toLowerCase()).toContain("диалог");
+    expect(why.example.toLowerCase()).toContain("fine");
+  });
+
   it("falls back to the word lemma for a choice step", () => {
     const word = WORDS.find((w) => w.id === "food-juice")!;
     const why = stepWhy({ kind: "ruToEn", word, options: [word.en] });

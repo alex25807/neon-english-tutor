@@ -77,6 +77,17 @@ export const MINIMAL_PAIR_BANK: MinimalPair[] = [
   { a: "cat", aRu: "кот", b: "cut", bRu: "резать" },
   { a: "pin", aRu: "булавка", b: "pen", bRu: "ручка" },
   { a: "walk", aRu: "ходить", b: "work", bRu: "работать" },
+  { a: "thin", aRu: "тонкий", b: "tin", bRu: "жесть" },
+  { a: "sit", aRu: "сидеть", b: "seat", bRu: "место" },
+  { a: "hat", aRu: "шляпа", b: "hut", bRu: "хижина" },
+  { a: "fan", aRu: "вентилятор", b: "van", bRu: "фургон" },
+  { a: "rice", aRu: "рис", b: "rise", bRu: "подниматься" },
+  { a: "think", aRu: "думать", b: "sink", bRu: "раковина" },
+  { a: "chip", aRu: "чип", b: "cheap", bRu: "дешёвый" },
+  { a: "lock", aRu: "замок", b: "luck", bRu: "удача" },
+  { a: "You like pizza", aRu: "утверждение", b: "Do you like pizza", bRu: "вопрос вверх" },
+  { a: "It is windy", aRu: "утверждение", b: "Is it windy", bRu: "вопрос вверх" },
+  { a: "She is kind", aRu: "утверждение", b: "Is she kind", bRu: "вопрос вверх" },
 ];
 
 export function promptFromPair(pair: MinimalPair, target: string): SpeakPrompt {

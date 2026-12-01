@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { GRADES, skinForGrade } from "../curriculum";
 import { speak, ttsSupported } from "../game/speech";
-import type { GameState, Settings } from "../game/types";
+import type { GameState, Grade, Settings } from "../game/types";
 import { IconSpeaker, VoltRobot } from "./icons";
 import { Modal, NeonButton } from "./ui";
 
@@ -18,11 +19,12 @@ function Toggle({ on, onClick, label, desc }: { on: boolean; onClick: () => void
   );
 }
 
-export default function SettingsModal({ open, onClose, state, onPatch, onReset, onExport, onImport, showReset = true }: {
+export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, showReset = true }: {
   open: boolean;
   onClose: () => void;
   state: GameState;
   onPatch: (p: Partial<Settings>) => void;
+  onGrade?: (grade: Grade) => void;
   onReset: () => void;
   onExport?: () => void;
   onImport?: (raw: string) => boolean;
@@ -39,6 +41,17 @@ export default function SettingsModal({ open, onClose, state, onPatch, onReset, 
         <h3 className="font-display text-lg text-neon neon-cyan uppercase">Настройки</h3>
       </div>
       <div className="space-y-5 mt-6">
+        {onGrade && (
+          <div>
+            <span className="block font-extrabold text-sm text-white mb-2">Класс</span>
+            <div className="grid grid-cols-4 gap-2">
+              {GRADES.map((g) => (
+                <button key={g} onClick={() => onGrade(g)} className={`btn-arcade px-3 py-2 rounded-xl border-2 font-extrabold text-xs ${state.grade === g ? "bg-neon text-[#04252b] border-[#8ffbff]" : "bg-panel text-white/70 border-edge hover:border-neon/50"}`}>{g}</button>
+              ))}
+            </div>
+            <p className="text-[10px] font-bold text-white/40 mt-1.5">{skinForGrade(state.grade) === "efir" ? "Скин Эфир с 7 класса. Прогресс общий." : "Квест Вольта до 6 класса. Прогресс общий."}</p>
+          </div>
+        )}
         <Toggle on={s.voiceOn} onClick={() => onPatch({ voiceOn: !s.voiceOn })} label="Озвучивать английские слова" desc="Слова, ответы боссов и подсказки звучат голосом" />
         <Toggle on={s.voltTalks} onClick={() => onPatch({ voltTalks: !s.voltTalks })} label="Вольт говорит вслух" desc="Реплики наставника озвучиваются по-русски" />
 

@@ -1,0 +1,237 @@
+import { useMemo, useState } from "react";
+import { speechMatches, speak, startListening, sttSupported } from "../game/speech";
+import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
+import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
+import { NeonButton } from "./ui";
+
+export function DialogueTask({ script, rate, gender, onDone }: { script: DialogueScript; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
+  const playerTurns = script.turns.filter((t) => t.choices && t.choices.length);
+  const [i, setI] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [wrong, setWrong] = useState(0);
+  const turn = script.turns[i];
+  if (!turn) return null;
+
+  const finish = (miss: number) => {
+    const ok = miss === 0;
+    onDone(ok, ok ? "Диалог собран верно!" : `Ошибок: ${miss}. Правильные реплики: ${playerTurns.map((t) => t.en).join(" / ")}`);
+  };
+
+  const goNext = (miss = wrong) => {
+    setPicked(null);
+    if (i + 1 >= script.turns.length) finish(miss);
+    else setI((n) => n + 1);
+  };
+
+  if (turn.speaker === "npc" || !turn.choices) {
+    return (
+      <div className="anim-slide-up text-center">
+        <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{script.title}</span>
+        <div className="mt-4 rounded-2xl border-2 border-edge bg-panel px-4 py-4 text-left">
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40">{script.npc}</div>
+          <div className="font-display text-xl text-goldy mt-1">{turn.en}</div>
+          <div className="text-white/55 font-bold text-xs mt-1">{turn.ru}</div>
+        </div>
+        <button onClick={() => speak(turn.en, { rate, gender })} className="btn-arcade mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
+          <IconSpeaker className="w-4 h-4" /> Послушать
+        </button>
+        <div className="mt-6"><NeonButton tone="cyan" className="w-full" onClick={() => goNext()}>Дальше <IconArrowRight className="w-4 h-4" /></NeonButton></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="anim-slide-up">
+      <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{script.title}</span>
+      <div className="text-white/70 font-bold text-sm mt-2">Выбери свою реплику</div>
+      <div className="grid gap-2 mt-4">
+        {turn.choices.map((c) => {
+          const isPicked = picked === c.en;
+          const show = Boolean(picked);
+          return (
+            <button
+              key={c.en}
+              disabled={Boolean(picked)}
+              onClick={() => {
+                setPicked(c.en);
+                const miss = c.ok ? wrong : wrong + 1;
+                if (!c.ok) setWrong(miss);
+                window.setTimeout(() => goNext(miss), 700);
+              }}
+              className={`btn-arcade rounded-xl border-2 px-4 py-3 text-left font-extrabold text-sm ${
+                isPicked && c.ok ? "border-limey bg-limey/15 text-limey" : isPicked ? "border-hot bg-hot/15 text-hot anim-shake" : show && c.ok ? "border-limey/50 text-limey" : "border-edge bg-panel text-white hover:border-neon/70"
+              }`}
+            >
+              <div>{c.en}</div>
+              <div className="text-[11px] font-bold text-white/45 mt-0.5">{c.ru}</div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: MonologuePrompt; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
+  const expected = prompt.tiles.join(" ");
+  const [pool, setPool] = useState(() => [...prompt.tiles].sort((a, b) => a.localeCompare(b)));
+  const [built, setBuilt] = useState<string[]>([]);
+  const [heard, setHeard] = useState("");
+
+  const listen = () => {
+    if (!sttSupported) return;
+    startListening({
+      lang: "en-US",
+      onFinal: (text) => {
+        setHeard(text);
+        const hit = prompt.keys.filter((k) => speechMatches(k, text) || text.toLowerCase().includes(k.toLowerCase())).length;
+        if (hit >= Math.min(3, prompt.keys.length)) onDone(true, `Сказано: «${text}»`);
+      },
+      onEnd: () => {},
+    });
+  };
+
+  return (
+    <div className="anim-slide-up">
+      <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{prompt.title}</span>
+      <p className="text-white/70 font-bold text-sm mt-2">{prompt.ru}</p>
+      <div className="min-h-24 mt-4 rounded-2xl border-2 border-edge bg-panel px-3 py-3 flex flex-wrap gap-2">
+        {built.map((t, i) => (
+          <button key={`${t}-${i}`} onClick={() => { setBuilt((b) => b.filter((_, j) => j !== i)); setPool((p) => [...p, t]); }} className="btn-arcade px-3 py-2 rounded-lg bg-panel2 border-2 border-neon/50 text-white font-extrabold text-sm">{t}</button>
+        ))}
+        {built.length === 0 && <span className="text-white/35 font-bold text-sm">Нажми плитки по порядку</span>}
+      </div>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {pool.map((t) => (
+          <button key={t} onClick={() => { setPool((p) => p.filter((x) => x !== t)); setBuilt((b) => [...b, t]); }} className="btn-arcade px-3 py-2 rounded-lg bg-deep border-2 border-edge text-white font-extrabold text-sm hover:border-neon/60">{t}</button>
+        ))}
+      </div>
+      <button onClick={() => speak(expected, { rate, gender })} className="btn-arcade mt-4 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
+        <IconSpeaker className="w-4 h-4" /> Послушать образец
+      </button>
+      {sttSupported && (
+        <button onClick={listen} className="btn-arcade mt-2 ml-2 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-pinky/50 text-pinky font-extrabold text-sm">
+          <IconMic className="w-4 h-4" /> Сказать 4 фразы
+        </button>
+      )}
+      {heard && <div className="text-white/50 font-bold text-xs mt-2">Услышал: {heard}</div>}
+      <div className="mt-6">
+        <NeonButton
+          tone="lime"
+          className="w-full"
+          disabled={built.length !== prompt.tiles.length}
+          onClick={() => {
+            const ok = built.join(" ") === expected;
+            onDone(ok, ok ? expected : expected);
+          }}
+        >
+          Проверить
+        </NeonButton>
+      </div>
+    </div>
+  );
+}
+
+export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPassage; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
+  const [qi, setQi] = useState(0);
+  const [hits, setHits] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const q = passage.questions[qi];
+
+  const pick = (opt: string) => {
+    if (picked) return;
+    setPicked(opt);
+    const nextHits = hits + (opt === q.answer ? 1 : 0);
+    window.setTimeout(() => {
+      if (qi + 1 >= passage.questions.length) {
+        const ok = nextHits >= Math.max(2, passage.questions.length - 1);
+        onDone(ok, `${nextHits} из ${passage.questions.length} верно`);
+      } else {
+        setHits(nextHits);
+        setPicked(null);
+        setQi((n) => n + 1);
+      }
+    }, 700);
+  };
+
+  return (
+    <div className="anim-slide-up">
+      <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{passage.title}</span>
+      <div className="mt-3 rounded-2xl border-2 border-edge bg-panel px-4 py-3 text-left">
+        <p className="text-white font-bold text-sm leading-relaxed">{passage.text}</p>
+      </div>
+      <button onClick={() => speak(passage.text, { rate, gender })} className="btn-arcade mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
+        <IconSpeaker className="w-4 h-4" /> Прослушать текст
+      </button>
+      <div className="mt-5 text-white/50 font-bold text-xs uppercase tracking-widest">Вопрос {qi + 1} / {passage.questions.length}</div>
+      <div className="font-display text-lg text-goldy mt-2">{q.q}</div>
+      <div className="grid gap-2 mt-3">
+        {q.options.map((opt) => (
+          <button
+            key={opt}
+            disabled={Boolean(picked)}
+            onClick={() => pick(opt)}
+            className={`btn-arcade rounded-xl border-2 px-4 py-3 font-extrabold text-sm ${
+              picked === opt ? (opt === q.answer ? "border-limey bg-limey/15 text-limey" : "border-hot bg-hot/15 text-hot anim-shake") : "border-edge bg-panel text-white hover:border-neon/70"
+            }`}
+          >
+            {opt}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function WriteTaskView({ task, onDone }: { task: WriteTask; onDone: (ok: boolean, info: string) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const ready = task.slots.every((s) => (values[s.id] ?? "").trim().length > 0);
+  const preview = useMemo(() => task.slots.map((s) => values[s.id] ?? "…").join(" "), [task.slots, values]);
+
+  return (
+    <div className="anim-slide-up">
+      <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{task.title}</span>
+      <p className="text-white/70 font-bold text-sm mt-2">{task.prompt}</p>
+      <div className="space-y-3 mt-4">
+        {task.slots.map((slot) => (
+          <label key={slot.id} className="block">
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40">{slot.label}</div>
+            {slot.options ? (
+              <div className="grid gap-2 mt-1">
+                {slot.options.map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => setValues((v) => ({ ...v, [slot.id]: opt }))}
+                    className={`btn-arcade rounded-xl border-2 px-3 py-2 text-left font-extrabold text-sm ${values[slot.id] === opt ? "border-neon bg-panel2 text-neon" : "border-edge bg-panel text-white hover:border-neon/60"}`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <input
+                value={values[slot.id] ?? ""}
+                onChange={(e) => setValues((v) => ({ ...v, [slot.id]: e.target.value }))}
+                className="mt-1 w-full bg-panel border-2 border-edge rounded-xl px-3 py-2 font-extrabold text-white outline-none focus:border-neon"
+              />
+            )}
+          </label>
+        ))}
+      </div>
+      <div className="mt-4 rounded-xl border border-edge bg-panel/60 px-3 py-2 text-white/70 font-bold text-xs">{preview}</div>
+      <div className="mt-5">
+        <NeonButton
+          tone="lime"
+          className="w-full"
+          disabled={!ready}
+          onClick={() => {
+            const ok = task.slots.every((s) => (values[s.id] ?? "").trim().toLowerCase() === s.answer.trim().toLowerCase());
+            onDone(ok, task.slots.map((s) => s.answer).join(" "));
+          }}
+        >
+          Отправить
+        </NeonButton>
+      </div>
+    </div>
+  );
+}

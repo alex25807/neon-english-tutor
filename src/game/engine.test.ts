@@ -197,7 +197,7 @@ describe("questStartHearts", () => {
 describe("situation quests", () => {
   it("puts cafe/shop/doctor/time flavor into build, gap and speak", () => {
     const state = { ...defaultState(), xp: 400 };
-    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare", "markers", "duel", "plans", "diddoes", "ask"] as const) {
+    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare", "markers", "duel", "plans", "diddoes", "ask", "talk", "phone", "mono", "read", "write"] as const) {
       const sit = SITUATION_BY_ID[id];
       const zone = ZONES.find((z) => z.id === sit.zone)!;
       const quest = zone.quests.find((q) => q.situation === id)!;
@@ -226,6 +226,15 @@ describe("situation quests", () => {
     expect(questUnlocked(defaultState(), greet, weatherIdx)).toBe(true);
     expect(questUnlocked(defaultState(), greet, bossIdx)).toBe(false);
     expect(weatherIdx).toBeGreaterThan(bossIdx);
+  });
+
+  it("injects a local dialogue into Давай поздороваемся without dropping cafe-style gap/build", () => {
+    const greet = ZONES.find((z) => z.id === "greet")!;
+    const quest = greet.quests.find((q) => q.situation === "talk")!;
+    const steps = buildQuestRun(greet, quest, defaultState());
+    expect(steps.some((s) => s.kind === "dialogue" && s.script.id === "talk-hello")).toBe(true);
+    expect(steps.some((s) => s.kind === "gap")).toBe(true);
+    expect(steps.some((s) => s.kind === "build")).toBe(true);
   });
 
   it("unlocks Кто больше? on animals at planet level 2, not after the boss chain", () => {

@@ -35,6 +35,20 @@ describe("import / hydrate", () => {
     expect(next.profile?.name).toBe("Лео");
     expect(next.settings.voiceOn).toBe(true);
     expect(next.lastChestDay).toBe("");
+    expect(next.grade).toBe(4);
+    expect(next.skin).toBe("quest");
+    expect(next.canDo).toEqual({});
+  });
+
+  it("hydrates grade 7 as Эфир and keeps an explicit quest skin", () => {
+    const efir = hydrateState({ v: 1, grade: 7 });
+    expect(efir.grade).toBe(7);
+    expect(efir.skin).toBe("efir");
+    const keep = hydrateState({ v: 1, grade: 8, skin: "quest" });
+    expect(keep.skin).toBe("quest");
+    const junk = hydrateState({ v: 1, grade: 99 as never, canDo: { "g4-greet": 2 } });
+    expect(junk.grade).toBe(4);
+    expect(junk.canDo["g4-greet"]).toBe(2);
   });
 
   it("keeps lastChestDay from a v1 save and ignores junk", () => {

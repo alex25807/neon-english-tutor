@@ -8,7 +8,7 @@ export type Tab = "map" | "chat" | "progress";
 export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount }: { state: GameState; tab: Tab; onTab: (t: Tab) => void; onSettings: () => void; onExit: () => void; dueCount: number }) {
   const li = levelInfo(state.xp);
   const tabs: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
-    { id: "map", label: "Карта", icon: <IconMap className="w-4 h-4" />, badge: dueCount },
+    { id: "map", label: state.skin === "efir" ? "Эфир" : "Карта", icon: <IconMap className="w-4 h-4" />, badge: dueCount },
     { id: "chat", label: "Чат и голос", icon: <IconChat className="w-4 h-4" /> },
     { id: "progress", label: "Успехи", icon: <IconTrophy className="w-4 h-4" /> },
   ];

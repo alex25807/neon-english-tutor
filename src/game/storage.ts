@@ -1,4 +1,5 @@
-import type { GameState } from "./types";
+import { parseGrade, skinForGrade } from "../curriculum";
+import type { GameState, Skin } from "./types";
 
 const KEY = "neon-english-tutor-v1";
 
@@ -21,12 +22,20 @@ export function defaultState(): GameState {
     settings: { voiceOn: true, voltTalks: true, rate: 0.85, voiceGender: "default" },
     boosts: { extraHearts: 0 },
     lastChestDay: "",
+    grade: 4,
+    skin: "quest",
+    canDo: {},
     createdAt: Date.now(),
   };
 }
 
 export function hydrateState(parsed: Partial<GameState>): GameState {
   const base = defaultState();
+  const grade = parseGrade(parsed.grade);
+  const skin: Skin = parsed.skin === "efir" || parsed.skin === "quest" ? parsed.skin : skinForGrade(grade);
+  const canDo = parsed.canDo && typeof parsed.canDo === "object" && !Array.isArray(parsed.canDo)
+    ? Object.fromEntries(Object.entries(parsed.canDo).filter(([, n]) => typeof n === "number"))
+    : base.canDo;
   return {
     ...base,
     ...parsed,
@@ -39,6 +48,9 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     mistakes: parsed.mistakes ?? base.mistakes,
     chat: Array.isArray(parsed.chat) ? parsed.chat : base.chat,
     achievements: Array.isArray(parsed.achievements) ? parsed.achievements : base.achievements,
+    grade,
+    skin,
+    canDo,
   };
 }
 

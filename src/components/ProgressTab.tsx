@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
+import { canDoClosed, canDosForGrade } from "../curriculum";
 import { ACHIEVEMENTS, SENTENCES, TIME_MAP, WORDS, ZONES } from "../game/content";
 import { bossesDownCount, DAILY_CHEST_COINS, EXTRA_HEART_COST, levelInfo, masteredCount, questDoneCount, starsCount } from "../game/engine";
 import { speak } from "../game/speech";
 import type { GameState } from "../game/types";
 import { IconBook, IconBolt, IconChest, IconFlame, IconHeart, IconStar, IconTrophy } from "./icons";
 import { Bar, NeonButton } from "./ui";
+
+const SKILL_LABEL: Record<string, string> = { listen: "Слушаю", speak: "Говорю", read: "Читаю", write: "Пишу", grammar: "Грамматика" };
 
 export default function ProgressTab({ state, chestReady, onClaimChest, onBuyHeart }: { state: GameState; chestReady: boolean; onClaimChest: () => void; onBuyHeart: () => void }) {
   const li = levelInfo(state.xp);
@@ -32,6 +35,21 @@ export default function ProgressTab({ state, chestReady, onClaimChest, onBuyHear
         <div className="grid grid-cols-2 gap-4 mt-4">
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-goldy">{quests}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Квестов пройдено</div></div>
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-pinky">{bosses}/{ZONES.length}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Боссов побеждено</div></div>
+        </div>
+      </div>
+      <div className="bg-deep/90 border-2 border-limey/40 rounded-3xl p-6">
+        <h3 className="font-display text-lg text-limey neon-lime uppercase">Карта умений · {state.grade} класс</h3>
+        <p className="text-white/60 font-bold text-xs mt-2">Это репетитор: видно, что уже умеешь, а не только какие планеты пройдены.</p>
+        <div className="grid sm:grid-cols-2 gap-2 mt-4">
+          {canDosForGrade(state.grade).map((c) => {
+            const done = canDoClosed(state, c.id);
+            return (
+              <div key={c.id} className={`rounded-xl border-2 px-3 py-2.5 ${done ? "border-limey/50 bg-limey/10" : "border-edge bg-panel"}`}>
+                <div className={`font-extrabold text-sm ${done ? "text-limey" : "text-white"}`}>{done ? "✓ " : "○ "}{c.kid}</div>
+                <div className="text-[11px] font-bold text-white/45 mt-0.5">{SKILL_LABEL[c.skill]} · {c.adult}</div>
+              </div>
+            );
+          })}
         </div>
       </div>
       <div className="bg-deep/90 border-2 border-neon/40 rounded-3xl p-6">

@@ -161,6 +161,19 @@ export function stepWhy(ex: Exercise): WhyLine {
       example: sample ? `${sample.en} — ${sample.ru}` : "cat — кот",
     };
   }
+  if (ex.kind === "dialogue") {
+    const line = ex.script.turns.find((t) => t.choices?.some((c) => c.ok))?.en ?? ex.script.turns[0]?.en ?? "";
+    return { why: "В диалоге слушай реплику и выбирай вежливый ответ.", example: line };
+  }
+  if (ex.kind === "monologue") {
+    return { why: "Четыре фразы по плиткам. Ключевые слова должны прозвучать.", example: ex.prompt.tiles.join(" ") };
+  }
+  if (ex.kind === "read") {
+    return { why: "Сначала текст, потом вопросы. Ответ прячется в строчках.", example: ex.passage.questions[0]?.answer ?? "" };
+  }
+  if (ex.kind === "write") {
+    return { why: "Письмо по образцу: заполни слоты, не выдумывай длинный текст.", example: ex.task.slots.map((s) => s.answer).join(" ") };
+  }
   if ("word" in ex && ex.word) return whyForWord(ex.word);
   return { why: "Запомни правильный ответ и пример.", example: "" };
 }
