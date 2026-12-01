@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { speechMatches, speak, startListening, sttSupported } from "../game/speech";
 import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
 import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
+import LessonScene from "./LessonScene";
 import { NeonButton } from "./ui";
 
 export function DialogueTask({ script, rate, gender, onDone }: { script: DialogueScript; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
@@ -133,6 +134,9 @@ export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: Monolo
 }
 
 export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPassage; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
+  const sentences = passage.sentences;
+  const [mode, setMode] = useState<"read" | "quiz">(sentences?.length ? "read" : "quiz");
+  const [active, setActive] = useState(0);
   const [qi, setQi] = useState(0);
   const [hits, setHits] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -154,31 +158,76 @@ export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPa
     }, 700);
   };
 
+  const playLine = (i: number) => {
+    const line = sentences?.[i];
+    if (!line) return;
+    setActive(i);
+    speak(line.en, { rate, gender });
+  };
+
   return (
     <div className="anim-slide-up">
       <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{passage.title}</span>
-      <div className="mt-3 rounded-2xl border-2 border-edge bg-panel px-4 py-3 text-left">
-        <p className="text-white font-bold text-sm leading-relaxed">{passage.text}</p>
-      </div>
-      <button onClick={() => speak(passage.text, { rate, gender })} className="btn-arcade mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
-        <IconSpeaker className="w-4 h-4" /> Прослушать текст
-      </button>
-      <div className="mt-5 text-white/50 font-bold text-xs uppercase tracking-widest">Вопрос {qi + 1} / {passage.questions.length}</div>
-      <div className="font-display text-lg text-goldy mt-2">{q.q}</div>
-      <div className="grid gap-2 mt-3">
-        {q.options.map((opt) => (
-          <button
-            key={opt}
-            disabled={Boolean(picked)}
-            onClick={() => pick(opt)}
-            className={`btn-arcade rounded-xl border-2 px-4 py-3 font-extrabold text-sm ${
-              picked === opt ? (opt === q.answer ? "border-limey bg-limey/15 text-limey" : "border-hot bg-hot/15 text-hot anim-shake") : "border-edge bg-panel text-white hover:border-neon/70"
-            }`}
-          >
-            {opt}
+      {passage.scene && <LessonScene id={passage.scene} className="mt-3" />}
+      {mode === "read" && sentences?.length ? (
+        <>
+          <div className="mt-3 rounded-2xl border-2 border-edge overflow-hidden text-left">
+            <div className="hidden sm:grid grid-cols-2 bg-panel2 text-[10px] font-extrabold uppercase tracking-widest text-white/40 px-3 py-1.5">
+              <span>English</span>
+              <span>Русский</span>
+            </div>
+            {sentences.map((s, i) => (
+              <button
+                key={`${s.en}-${i}`}
+                type="button"
+                onClick={() => playLine(i)}
+                className={`grid sm:grid-cols-2 gap-1 w-full text-left px-3 py-2.5 border-t border-edge ${active === i ? "bg-neon/10" : "bg-panel hover:bg-panel2"}`}
+              >
+                <span className="text-white font-bold text-sm leading-snug">{s.en}</span>
+                <span className="text-white/60 font-bold text-sm leading-snug">{s.ru}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button onClick={() => speak(passage.text, { rate, gender })} className="btn-arcade inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
+              <IconSpeaker className="w-4 h-4" /> Прослушать всё
+            </button>
+            <NeonButton tone="lime" className="flex-1 min-w-[12rem]" onClick={() => setMode("quiz")}>
+              Готов к вопросам <IconArrowRight className="w-4 h-4" />
+            </NeonButton>
+          </div>
+        </>
+      ) : (
+        <>
+          {!sentences?.length && (
+            <div className="mt-3 rounded-2xl border-2 border-edge bg-panel px-4 py-3 text-left">
+              <p className="text-white font-bold text-sm leading-relaxed">{passage.text}</p>
+            </div>
+          )}
+          {sentences?.length ? (
+            <p className="mt-3 text-white/70 font-bold text-sm leading-relaxed text-left">{passage.text}</p>
+          ) : null}
+          <button onClick={() => speak(passage.text, { rate, gender })} className="btn-arcade mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
+            <IconSpeaker className="w-4 h-4" /> Прослушать текст
           </button>
-        ))}
-      </div>
+          <div className="mt-5 text-white/50 font-bold text-xs uppercase tracking-widest">Вопрос {qi + 1} / {passage.questions.length}</div>
+          <div className="font-display text-lg text-goldy mt-2">{q.q}</div>
+          <div className="grid gap-2 mt-3">
+            {q.options.map((opt) => (
+              <button
+                key={opt}
+                disabled={Boolean(picked)}
+                onClick={() => pick(opt)}
+                className={`btn-arcade rounded-xl border-2 px-4 py-3 font-extrabold text-sm ${
+                  picked === opt ? (opt === q.answer ? "border-limey bg-limey/15 text-limey" : "border-hot bg-hot/15 text-hot anim-shake") : "border-edge bg-panel text-white hover:border-neon/70"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

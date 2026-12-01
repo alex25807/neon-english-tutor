@@ -169,7 +169,7 @@ export function stepWhy(ex: Exercise): WhyLine {
     return { why: "Четыре фразы по плиткам. Ключевые слова должны прозвучать.", example: ex.prompt.tiles.join(" ") };
   }
   if (ex.kind === "read") {
-    return { why: "Сначала текст, потом вопросы. Ответ прячется в строчках.", example: ex.passage.questions[0]?.answer ?? "" };
+    return { why: "Сначала картинка и строчки. Нажми фразу — услышишь английский. Ответ прячется в тексте.", example: ex.passage.questions[0]?.answer ?? "" };
   }
   if (ex.kind === "write") {
     return { why: "Письмо по образцу: заполни слоты, не выдумывай длинный текст.", example: ex.task.slots.map((s) => s.answer).join(" ") };

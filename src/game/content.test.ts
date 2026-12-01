@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
+import { SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
 
 describe("word bank", () => {
   it("gives every word a unique id, unique English lemma, and an emoji", () => {
@@ -53,7 +54,7 @@ describe("galaxy map", () => {
     expect(SITUATIONS.map((s) => s.id)).toEqual([
       "cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare",
       "markers", "duel", "plans", "diddoes", "ask",
-      "talk", "phone", "mono", "read", "write",
+      "talk", "phone", "mono", "read", "write", "book",
     ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
@@ -74,11 +75,18 @@ describe("galaxy map", () => {
     expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "mono")).toBe(true);
     expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.situation === "read")).toBe(true);
     expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "write")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "book")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);
       for (const id of sit.gapIds) expect(GAP_TASKS.some((g) => g.id === id)).toBe(true);
+      if (sit.scene) expect(SCENE_CAPTION[sit.scene]).toBeTruthy();
     }
+    expect(SITUATION_SCENE.compare).toBe("compare");
+    expect(SITUATION_SCENE.book).toBe("room");
+    const greetBook = ZONES.find((z) => z.id === "greet")!.quests.find((q) => q.id === "greet-book");
+    expect(greetBook?.situation).toBe("book");
+    expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.id === "stories-book" && q.readingId === "book-park")).toBe(true);
   });
 });
 

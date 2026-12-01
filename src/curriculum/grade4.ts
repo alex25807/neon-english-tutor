@@ -15,7 +15,7 @@ export const GRADE4: GradeBank = {
     { id: "g4-future", skill: "grammar", kid: "Умею сказать про завтра", adult: "will / going to", questIds: ["trips-plans", "greet-weather"] },
     { id: "g4-room", skill: "speak", kid: "Умею описать комнату", adult: "There is / There are, on / under", questIds: ["family-home"] },
     { id: "g4-mono", skill: "speak", kid: "Умею сказать 4 фразы о друге", adult: "Монолог 4–5 фраз с опорой", questIds: ["family-mono"] },
-    { id: "g4-read", skill: "read", kid: "Умею прочитать короткий текст", adult: "Чтение 40–80 слов и 3 вопроса", questIds: ["stories-read"] },
+    { id: "g4-read", skill: "read", kid: "Умею прочитать короткий текст", adult: "Чтение 40–80 слов и 3 вопроса", questIds: ["greet-book", "stories-read"] },
     { id: "g4-write", skill: "write", kid: "Умею заполнить анкету и открытку", adult: "Анкета, поздравление, e-mail до 50 слов", questIds: ["greet-write"] },
     { id: "g4-listen", skill: "listen", kid: "Умею услышать похожие слова", adult: "Minimal pairs и интонация вопроса", questIds: ["greet-1", "animals-1"] },
   ],
