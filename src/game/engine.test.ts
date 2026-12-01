@@ -197,7 +197,7 @@ describe("questStartHearts", () => {
 describe("situation quests", () => {
   it("puts cafe/shop/doctor/time flavor into build, gap and speak", () => {
     const state = { ...defaultState(), xp: 400 };
-    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school"] as const) {
+    for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare"] as const) {
       const sit = SITUATION_BY_ID[id];
       const zone = ZONES.find((z) => z.id === sit.zone)!;
       const quest = zone.quests.find((q) => q.situation === id)!;
@@ -226,6 +226,18 @@ describe("situation quests", () => {
     expect(questUnlocked(defaultState(), greet, weatherIdx)).toBe(true);
     expect(questUnlocked(defaultState(), greet, bossIdx)).toBe(false);
     expect(weatherIdx).toBeGreaterThan(bossIdx);
+  });
+
+  it("unlocks Кто больше? on animals at planet level 2, not after the boss chain", () => {
+    const animals = ZONES.find((z) => z.id === "animals")!;
+    const compareIdx = animals.quests.findIndex((q) => q.situation === "compare");
+    const bossIdx = animals.quests.findIndex((q) => q.kind === "boss");
+    const locked = { ...defaultState(), xp: 0 };
+    expect(questUnlocked(locked, animals, compareIdx)).toBe(false);
+    const open = { ...defaultState(), xp: 80 };
+    expect(questUnlocked(open, animals, compareIdx)).toBe(true);
+    expect(questUnlocked(open, animals, bossIdx)).toBe(false);
+    expect(compareIdx).toBeGreaterThan(bossIdx);
   });
 });
 

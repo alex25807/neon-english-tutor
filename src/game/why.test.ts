@@ -25,6 +25,14 @@ describe("stepWhy", () => {
     expect(why.example.toLowerCase()).toContain("sofa");
   });
 
+  it("explains an -er than gap in one kid line", () => {
+    const task = GAP_TASKS.find((g) => g.id === "g23")!;
+    const why = stepWhy({ kind: "gap", task });
+    expect(why.why.toLowerCase()).toContain("than");
+    expect(why.why.toLowerCase()).toContain("-er");
+    expect(why.example.toLowerCase()).toContain("bigger");
+  });
+
   it("falls back to the word lemma for a choice step", () => {
     const word = WORDS.find((w) => w.id === "food-juice")!;
     const why = stepWhy({ kind: "ruToEn", word, options: [word.en] });

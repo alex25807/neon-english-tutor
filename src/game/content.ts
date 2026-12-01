@@ -29,6 +29,11 @@ export const WORDS: Word[] = [
   W("animals", 3, "giraffe", "жираф", "🦒"), W("animals", 3, "hippo", "бегемот", "🦛"),
   W("animals", 3, "seal", "тюлень", "🦭"), W("animals", 3, "lazy", "ленивый", "🦥"),
   W("animals", 3, "bigger", "больше", "🔼"),
+  W("animals", 2, "big", "большой", "🟧"), W("animals", 2, "smaller", "меньше", "🔽"),
+  W("animals", 2, "taller", "выше", "⬆️"), W("animals", 2, "shorter", "ниже", "⬇️"),
+  W("animals", 2, "faster", "быстрее", "⚡"), W("animals", 2, "longer", "длиннее", "↔️"),
+  W("animals", 2, "better", "лучше", "👍"), W("animals", 2, "worse", "хуже", "👎"),
+  W("animals", 3, "beautiful", "красивый", "🌺"),
   W("food", 1, "apple", "яблоко", "🍎"), W("food", 1, "banana", "банан", "🍌"),
   W("food", 1, "milk", "молоко", "🥛"), W("food", 1, "bread", "хлеб", "🍞"),
   W("food", 1, "cheese", "сыр", "🧀"), W("food", 1, "egg", "яйцо", "🥚"),
@@ -139,7 +144,7 @@ export const DICT_RU: Record<string, Word> = Object.fromEntries(WORDS.map((w) =>
 
 export const ZONES: Zone[] = [
   { id: "greet", title: "Планета Приветствий", subtitle: "Снова вместе", reqLevel: 1, hue: "#00e5ff", hue2: "#4d7cff", ring: false, quests: [{ id: "greet-1", zone: "greet", title: "Разведка", kind: "lesson", steps: 8 }, { id: "greet-2", zone: "greet", title: "Тайный сигнал", kind: "lesson", steps: 10 }, { id: "greet-3", zone: "greet", title: "Босс: Глитч", kind: "boss", steps: 10 }, { id: "greet-weather", zone: "greet", title: "Погода и планы", kind: "lesson", steps: 9, situation: "weather" }] },
-  { id: "animals", title: "Остров Зверей", subtitle: "В зоопарке", reqLevel: 2, hue: "#a3ff12", hue2: "#22c55e", ring: false, quests: [{ id: "animals-1", zone: "animals", title: "Следы на песке", kind: "lesson", steps: 9 }, { id: "animals-2", zone: "animals", title: "Ночной дозор", kind: "lesson", steps: 10 }, { id: "animals-3", zone: "animals", title: "Босс: Краб-Командор", kind: "boss", steps: 11 }, { id: "animals-town", zone: "animals", title: "Город и село", kind: "lesson", steps: 9, situation: "town" }] },
+  { id: "animals", title: "Остров Зверей", subtitle: "В зоопарке", reqLevel: 2, hue: "#a3ff12", hue2: "#22c55e", ring: false, quests: [{ id: "animals-1", zone: "animals", title: "Следы на песке", kind: "lesson", steps: 9 }, { id: "animals-2", zone: "animals", title: "Ночной дозор", kind: "lesson", steps: 10 }, { id: "animals-3", zone: "animals", title: "Босс: Краб-Командор", kind: "boss", steps: 11 }, { id: "animals-compare", zone: "animals", title: "Кто больше?", kind: "lesson", steps: 9, situation: "compare" }, { id: "animals-town", zone: "animals", title: "Город и село", kind: "lesson", steps: 9, situation: "town" }] },
   { id: "food", title: "Лагуна Вкусняшек", subtitle: "Вкусные угощения", reqLevel: 3, hue: "#ffd60a", hue2: "#ff9f0a", ring: true, quests: [{ id: "food-1", zone: "food", title: "Пикник разведчика", kind: "lesson", steps: 9 }, { id: "food-2", zone: "food", title: "Кухня капитана", kind: "lesson", steps: 10 }, { id: "food-3", zone: "food", title: "Босс: Желейный Титан", kind: "boss", steps: 11 }, { id: "food-cafe", zone: "food", title: "В кафе", kind: "lesson", steps: 9, situation: "cafe" }] },
   { id: "colors", title: "Город Цвета и Чисел", subtitle: "Числа до ста", reqLevel: 4, hue: "#ff2ec4", hue2: "#ff5470", ring: true, quests: [{ id: "colors-1", zone: "colors", title: "Огни города", kind: "lesson", steps: 9 }, { id: "colors-2", zone: "colors", title: "Шифр чисел", kind: "lesson", steps: 10 }, { id: "colors-3", zone: "colors", title: "Босс: Пиксель-Фантом", kind: "boss", steps: 12 }, { id: "colors-shop", zone: "colors", title: "В магазине", kind: "lesson", steps: 9, situation: "shop" }] },
   { id: "family", title: "Замок Семьи", subtitle: "Семья и друзья", reqLevel: 5, hue: "#8b5cf6", hue2: "#c084fc", ring: false, quests: [{ id: "family-1", zone: "family", title: "Жители замка", kind: "lesson", steps: 9 }, { id: "family-2", zone: "family", title: "Карта комнат", kind: "lesson", steps: 10 }, { id: "family-3", zone: "family", title: "Босс: Теневой Рыцарь", kind: "boss", steps: 12 }, { id: "family-doctor", zone: "family", title: "У врача", kind: "lesson", steps: 9, situation: "doctor" }, { id: "family-home", zone: "family", title: "В комнате", kind: "lesson", steps: 9, situation: "home" }] },
@@ -212,6 +217,14 @@ export const SENTENCES: Sentence[] = [
   { id: "s58", en: "Give it to him", ru: "Дай это ему", topic: "greet", lvl: 3, tokens: ["Give", "it", "to", "him"], distractor: "he" },
   { id: "s59", en: "There is some milk", ru: "Есть немного молока", topic: "food", lvl: 2, tokens: ["There", "is", "some", "milk"], distractor: "any" },
   { id: "s60", en: "I will jump tomorrow", ru: "Я попрыгаю завтра", topic: "actions", lvl: 2, tokens: ["I", "will", "jump", "tomorrow"], distractor: "jumped" },
+  { id: "s61", en: "A mouse is smaller than a lion", ru: "Мышь меньше льва", topic: "animals", lvl: 2, tokens: ["A", "mouse", "is", "smaller", "than", "a", "lion"], distractor: "smallest" },
+  { id: "s62", en: "Dad is taller than the baby", ru: "Папа выше малыша", topic: "animals", lvl: 2, tokens: ["Dad", "is", "taller", "than", "the", "baby"], distractor: "tallest" },
+  { id: "s63", en: "A fox is faster than a hippo", ru: "Лиса быстрее бегемота", topic: "animals", lvl: 2, tokens: ["A", "fox", "is", "faster", "than", "a", "hippo"], distractor: "fastest" },
+  { id: "s64", en: "A snake is longer than a fish", ru: "Змея длиннее рыбы", topic: "animals", lvl: 2, tokens: ["A", "snake", "is", "longer", "than", "a", "fish"], distractor: "longest" },
+  { id: "s65", en: "This cake is better than milk", ru: "Этот торт лучше молока", topic: "animals", lvl: 2, tokens: ["This", "cake", "is", "better", "than", "milk"], distractor: "best" },
+  { id: "s66", en: "Rain is worse than sun", ru: "Дождь хуже солнца", topic: "animals", lvl: 2, tokens: ["Rain", "is", "worse", "than", "sun"], distractor: "worst" },
+  { id: "s67", en: "The giraffe is bigger than a cat", ru: "Жираф больше кота", topic: "animals", lvl: 2, tokens: ["The", "giraffe", "is", "bigger", "than", "a", "cat"], distractor: "biggest" },
+  { id: "s68", en: "The bird is more beautiful than the frog", ru: "Птица красивее лягушки", topic: "animals", lvl: 3, tokens: ["The", "bird", "is", "more", "beautiful", "than", "the", "frog"], distractor: "most" },
 ];
 
 export const GAP_TASKS: GapTask[] = [
@@ -237,7 +250,7 @@ export const GAP_TASKS: GapTask[] = [
   { id: "g20", before: "She is", after: "now.", options: ["skating", "skate", "skated"], answer: "skating", hint: "Сейчас: am/is/are + -ing.", topic: "actions", lvl: 3 },
   { id: "g21", before: "The bag is", after: "the table.", options: ["under", "who", "will"], answer: "under", hint: "Место: in / on / under.", topic: "family", lvl: 2 },
   { id: "g22", before: "There are", after: "apples.", options: ["some", "any", "went"], answer: "some", hint: "В утверждениях — some.", topic: "food", lvl: 3 },
-  { id: "g23", before: "A giraffe is", after: "than a cat.", options: ["bigger", "biggest", "big"], answer: "bigger", hint: "Сравнение двух: -er + than.", topic: "animals", lvl: 3 },
+  { id: "g23", before: "A giraffe is", after: "than a cat.", options: ["bigger", "biggest", "big"], answer: "bigger", hint: "Два зверя: -er + than. Не big и не biggest.", topic: "animals", lvl: 3 },
   { id: "g24", before: "I", after: "to help.", options: ["have", "has", "is"], answer: "have", hint: "I / you / we / they → have to.", topic: "jobs", lvl: 2 },
   { id: "g25", before: "I would", after: "a juice.", options: ["like", "likes", "liked"], answer: "like", hint: "I would like — вежливый заказ в кафе.", topic: "food", lvl: 2 },
   { id: "g26", before: "Can I have the", after: "please?", options: ["bill", "bird", "bed"], answer: "bill", hint: "bill — счёт. Так просят в кафе.", topic: "food", lvl: 2 },
@@ -267,6 +280,15 @@ export const GAP_TASKS: GapTask[] = [
   { id: "g50", before: "My", after: "is red.", options: ["coat", "coats", "coating"], answer: "coat", hint: "Одно пальто: my coat.", topic: "colors", lvl: 2 },
   { id: "g51", before: "I", after: "my mother.", options: ["help", "helps", "helping"], answer: "help", hint: "I help — без s.", topic: "family", lvl: 2 },
   { id: "g52", before: "Cows", after: "on a farm.", options: ["live", "lives", "living"], answer: "live", hint: "They / cows → live без s.", topic: "animals", lvl: 2 },
+  { id: "g53", before: "A mouse is", after: "than a lion.", options: ["smaller", "smallest", "small"], answer: "smaller", hint: "Два зверя: -er + than. Не smallest.", topic: "animals", lvl: 2 },
+  { id: "g54", before: "Dad is", after: "than the baby.", options: ["taller", "tallest", "tall"], answer: "taller", hint: "Два человека: -er + than.", topic: "animals", lvl: 2 },
+  { id: "g55", before: "The frog is", after: "than the horse.", options: ["shorter", "shortest", "short"], answer: "shorter", hint: "Два зверя: short → shorter + than.", topic: "animals", lvl: 2 },
+  { id: "g56", before: "A fox is", after: "than a hippo.", options: ["faster", "fastest", "fast"], answer: "faster", hint: "Два зверя: -er + than.", topic: "animals", lvl: 2 },
+  { id: "g57", before: "A snake is", after: "than a fish.", options: ["longer", "longest", "long"], answer: "longer", hint: "Два зверя: long → longer + than.", topic: "animals", lvl: 2 },
+  { id: "g58", before: "This cake is", after: "than milk.", options: ["better", "best", "good"], answer: "better", hint: "good → better. Не gooder.", topic: "animals", lvl: 2 },
+  { id: "g59", before: "Rain is", after: "than sun.", options: ["worse", "worst", "bad"], answer: "worse", hint: "bad → worse. Не badder.", topic: "animals", lvl: 2 },
+  { id: "g60", before: "The bird is", after: "beautiful than the frog.", options: ["more", "most", "very"], answer: "more", hint: "Длинное слово: more + than.", topic: "animals", lvl: 3 },
+  { id: "g61", before: "The elephant is the", after: "animal.", options: ["biggest", "bigger", "big"], answer: "biggest", hint: "Самый-самый: the + -est. Не -er.", topic: "animals", lvl: 3 },
 ];
 
 export interface SituationDef {
@@ -287,6 +309,7 @@ export const SITUATIONS: SituationDef[] = [
   { id: "home", zone: "family", title: "В комнате", wordIds: ["family-sofa", "family-kitchen", "family-lamp", "family-fridge", "family-help"], sentenceIds: ["s44", "s45", "s46", "s47"], gapIds: ["g33", "g34", "g35", "g36"] },
   { id: "town", zone: "animals", title: "Город и село", wordIds: ["animals-city", "animals-village", "animals-farm", "animals-cow", "animals-quiet"], sentenceIds: ["s48", "s49", "s50"], gapIds: ["g39", "g40", "g52"] },
   { id: "school", zone: "jobs", title: "В школе", wordIds: ["jobs-pen", "jobs-desk", "jobs-lesson", "jobs-english", "jobs-maths"], sentenceIds: ["s51", "s52", "s53"], gapIds: ["g41", "g42"] },
+  { id: "compare", zone: "animals", title: "Кто больше?", wordIds: ["animals-bigger", "animals-smaller", "animals-taller", "animals-shorter", "animals-faster", "animals-better", "animals-worse"], sentenceIds: ["s67", "s61", "s62", "s63", "s64", "s65", "s66", "s68"], gapIds: ["g23", "g53", "g54", "g55", "g56", "g58", "g60"] },
 ];
 
 export const SITUATION_BY_ID: Record<SituationId, SituationDef> = Object.fromEntries(SITUATIONS.map((s) => [s.id, s])) as Record<SituationId, SituationDef>;
@@ -330,6 +353,10 @@ export const GRAMMAR_TIPS: { title: string; text: string }[] = [
   { title: "in / on / under", text: "in — в, on — на, under — под. The keys are under the table." },
   { title: "some / any", text: "There are some apples. В вопросах и отрицаниях чаще any." },
   { title: "сравнение -er", text: "Два предмета: bigger / taller + than. A giraffe is bigger than a cat." },
+  { title: "bigger: две g", text: "big → bigger: удваиваем g, потом -er + than." },
+  { title: "better / worse", text: "good → better, bad → worse. Не gooder и не badder." },
+  { title: "more + слово", text: "Длинное слово: more beautiful than. Не beautifuler." },
+  { title: "the -est", text: "Самый-самый из многих: the biggest. Два: bigger than." },
   { title: "have to", text: "Обязанность: I have to help. He has to get up." },
   { title: "there is / there are", text: "Один: There is a sofa. Два и больше: There are two lamps." },
   { title: "There is и It is", text: "There is — там есть. It is — это что: It is a kitchen." },

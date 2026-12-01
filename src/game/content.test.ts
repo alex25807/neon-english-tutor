@@ -51,7 +51,7 @@ describe("galaxy map", () => {
       }
     }
     expect(SITUATIONS.map((s) => s.id)).toEqual([
-      "cafe", "shop", "doctor", "time", "weather", "home", "town", "school",
+      "cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare",
     ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
@@ -61,11 +61,42 @@ describe("galaxy map", () => {
     expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "home")).toBe(true);
     expect(ZONES.find((z) => z.id === "animals")?.quests.some((q) => q.situation === "town")).toBe(true);
     expect(ZONES.find((z) => z.id === "jobs")?.quests.some((q) => q.situation === "school")).toBe(true);
+    expect(ZONES.find((z) => z.id === "animals")?.quests.some((q) => q.situation === "compare")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);
       for (const id of sit.gapIds) expect(GAP_TASKS.some((g) => g.id === id)).toBe(true);
     }
+  });
+});
+
+describe("comparatives lesson", () => {
+  it("unlocks Кто больше? on Остров Зверей after the boss, with -er than drills", () => {
+    const animals = ZONES.find((z) => z.id === "animals")!;
+    expect(animals.reqLevel).toBe(2);
+    expect(animals.quests[2]?.kind).toBe("boss");
+    const quest = animals.quests.find((q) => q.situation === "compare");
+    expect(quest?.title).toBe("Кто больше?");
+    expect(animals.quests.indexOf(quest!)).toBeGreaterThan(2);
+    const sit = SITUATIONS.find((s) => s.id === "compare")!;
+    expect(sit.zone).toBe("animals");
+    expect(sit.wordIds).toEqual(expect.arrayContaining([
+      "animals-bigger", "animals-smaller", "animals-taller", "animals-shorter",
+      "animals-faster", "animals-better", "animals-worse",
+    ]));
+    expect(WORDS.some((w) => w.en === "longer")).toBe(true);
+    expect(WORDS.some((w) => w.en === "beautiful")).toBe(true);
+    expect(sit.gapIds).toContain("g23");
+    for (const id of sit.gapIds) {
+      const g = GAP_TASKS.find((x) => x.id === id)!;
+      expect(`${g.before} ${g.after}`.toLowerCase()).toContain("than");
+    }
+    const trio = GAP_TASKS.find((g) => g.id === "g23")!;
+    expect(new Set(trio.options)).toEqual(new Set(["big", "bigger", "biggest"]));
+    expect(trio.answer).toBe("bigger");
+    const irregular = GAP_TASKS.find((g) => g.id === "g58")!;
+    expect(irregular.answer).toBe("better");
+    expect(irregular.options).toEqual(expect.arrayContaining(["better", "best", "good"]));
   });
 });
 

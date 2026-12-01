@@ -39,6 +39,16 @@ const WORD_WHY: Record<string, WhyLine> = {
   "jobs-maths": { why: "Maths — математика.", example: "I like Maths." },
   "colors-coat": { why: "coat — пальто. Одежда в магазин.", example: "My coat is red." },
   "colors-hat": { why: "hat — шапка. Надевают на голову.", example: "I buy a hat." },
+  "animals-bigger": { why: "bigger — больше. big → bigger: две g.", example: "A giraffe is bigger than a cat." },
+  "animals-big": { why: "big — большой. Сравниваем: bigger than.", example: "A giraffe is bigger than a cat." },
+  "animals-smaller": { why: "smaller — меньше. Два зверя: -er + than.", example: "A mouse is smaller than a lion." },
+  "animals-taller": { why: "taller — выше. tall уже знаем, тут -er.", example: "Dad is taller than the baby." },
+  "animals-shorter": { why: "shorter — ниже. short + -er + than.", example: "The frog is shorter than the horse." },
+  "animals-faster": { why: "faster — быстрее. Два зверя: -er + than.", example: "A fox is faster than a hippo." },
+  "animals-longer": { why: "longer — длиннее. long → longer + than.", example: "A snake is longer than a fish." },
+  "animals-better": { why: "better — лучше. good → better, не gooder.", example: "This cake is better than milk." },
+  "animals-worse": { why: "worse — хуже. bad → worse, не badder.", example: "Rain is worse than sun." },
+  "animals-beautiful": { why: "beautiful — длинное. Ставим more, не -er.", example: "The bird is more beautiful than the frog." },
 };
 
 const SENTENCE_WHY: Record<string, WhyLine> = {
@@ -70,6 +80,14 @@ const SENTENCE_WHY: Record<string, WhyLine> = {
   s58: { why: "to him — ему. Не he.", example: "Give it to him." },
   s59: { why: "some milk — молоко не считаем.", example: "There is some milk." },
   s60: { why: "will jump — будущее, не jumped.", example: "I will jump tomorrow." },
+  s61: { why: "smaller than — меньше, чем. Не smallest.", example: "A mouse is smaller than a lion." },
+  s62: { why: "taller than — выше, чем. Два человека.", example: "Dad is taller than the baby." },
+  s63: { why: "faster than — быстрее, чем. Два зверя.", example: "A fox is faster than a hippo." },
+  s64: { why: "longer than — длиннее, чем.", example: "A snake is longer than a fish." },
+  s65: { why: "better than — лучше. good → better.", example: "This cake is better than milk." },
+  s66: { why: "worse than — хуже. bad → worse.", example: "Rain is worse than sun." },
+  s67: { why: "bigger than — больше, чем. Две g.", example: "The giraffe is bigger than a cat." },
+  s68: { why: "more beautiful than — длинное слово.", example: "The bird is more beautiful than the frog." },
 };
 
 function exampleForWord(word: Word): string {
