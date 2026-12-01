@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
 import { PICTURE_SITUATIONS, SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
+import { SCENE_PHOTOS } from "./scenePhotos";
 
 describe("word bank", () => {
   it("gives every word a unique id, unique English lemma, and an emoji", () => {
@@ -94,6 +95,15 @@ describe("galaxy map", () => {
       expect(SCENE_CAPTION[sit.scene!]).toBeTruthy();
     }
     expect(Object.keys(SCENE_CAPTION)).toHaveLength(16);
+    expect(Object.keys(SCENE_PHOTOS).sort()).toEqual(Object.keys(SCENE_CAPTION).sort());
+    for (const photo of Object.values(SCENE_PHOTOS)) {
+      expect(photo.files.length).toBeGreaterThan(0);
+      expect(photo.labels.length).toBeGreaterThan(0);
+      expect(photo.credit.length).toBeGreaterThan(2);
+      for (const file of photo.files) {
+        expect(file.endsWith(".webp")).toBe(true);
+      }
+    }
     const greetBook = ZONES.find((z) => z.id === "greet")!.quests.find((q) => q.id === "greet-book");
     expect(greetBook?.situation).toBe("book");
     expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.id === "stories-book" && q.readingId === "book-park")).toBe(true);
