@@ -252,6 +252,23 @@ describe("situation quests", () => {
     expect(read?.kind === "read" && read.passage.scene).toBe("room");
   });
 
+  it("keeps regular planet lessons off the extra-lesson sentence and gap banks", () => {
+    const greet = ZONES.find((z) => z.id === "greet")!;
+    const food = ZONES.find((z) => z.id === "food")!;
+    const weather = SITUATION_BY_ID.weather;
+    const cafe = SITUATION_BY_ID.cafe;
+    const greetRun = buildQuestRun(greet, greet.quests[0]!, defaultState());
+    const foodRun = buildQuestRun(food, food.quests[0]!, { ...defaultState(), xp: 200 });
+    const greetGap = greetRun.find((s) => s.kind === "gap");
+    const foodGap = foodRun.find((s) => s.kind === "gap");
+    if (greetGap?.kind === "gap") expect(weather.gapIds).not.toContain(greetGap.task.id);
+    if (foodGap?.kind === "gap") expect(cafe.gapIds).not.toContain(foodGap.task.id);
+    const greetBuild = greetRun.find((s) => s.kind === "build");
+    const foodBuild = foodRun.find((s) => s.kind === "build");
+    if (greetBuild?.kind === "build") expect(weather.sentenceIds).not.toContain(greetBuild.sentence.id);
+    if (foodBuild?.kind === "build") expect(cafe.sentenceIds).not.toContain(foodBuild.sentence.id);
+  });
+
   it("unlocks Кто больше? on animals at planet level 2, not after the boss chain", () => {
     const animals = ZONES.find((z) => z.id === "animals")!;
     const compareIdx = animals.quests.findIndex((q) => q.situation === "compare");

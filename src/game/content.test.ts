@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
+import { EFIR_MISSIONS } from "../curriculum/efir";
+import { GRADE_BANKS } from "../curriculum";
+import { ACHIEVEMENTS, extraOwnedTaskIds, filledGapText, GAP_TASKS, SENTENCES, SITUATION_BY_ID, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
 import { PICTURE_SITUATIONS, SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
 import { photoCredit } from "./photoCredits";
 import { SCENE_PHOTOS } from "./scenePhotos";
@@ -37,7 +39,65 @@ describe("sentence and gap banks", () => {
       expect(new Set(g.options).size).toBe(g.options.length);
     }
   });
+
+  it("does not reuse the same filled gap across the main bank and grade extras", () => {
+    const extraGaps = GRADE_BANKS.flatMap((b) => b.gaps);
+    const extraSents = GRADE_BANKS.flatMap((b) => b.sentences);
+    const filled = [...GAP_TASKS, ...extraGaps].map((g) => filledGapText(g).toLowerCase());
+    expect(new Set(filled).size).toBe(filled.length);
+    const allEn = [...SENTENCES, ...extraSents].map((s) => s.en.toLowerCase());
+    expect(new Set(allEn).size).toBe(allEn.length);
+  });
 });
+
+describe("extra lessons do not clone each other", () => {
+  it("gives each playable extra lesson its own sentence and gap ids", () => {
+    const extras: { id: string; sentences: string[]; gaps: string[] }[] = [];
+    for (const sit of SITUATIONS) {
+      extras.push({ id: `sit:${sit.id}`, sentences: sit.sentenceIds, gaps: sit.gapIds });
+    }
+    for (const zone of ZONES) {
+      for (const quest of zone.quests) {
+        if (!quest.situation && !quest.sentenceIds && !quest.gapIds) continue;
+        const sit = quest.situation ? SITUATION_BY_ID[quest.situation] : undefined;
+        extras.push({
+          id: `quest:${quest.id}`,
+          sentences: quest.sentenceIds ?? sit?.sentenceIds ?? [],
+          gaps: quest.gapIds ?? sit?.gapIds ?? [],
+        });
+      }
+    }
+    for (const mission of EFIR_MISSIONS) {
+      extras.push({
+        id: `efir:${mission.id}`,
+        sentences: mission.sentenceIds ?? [],
+        gaps: mission.gapIds ?? [],
+      });
+    }
+
+    const shared: string[] = [];
+    for (let i = 0; i < extras.length; i++) {
+      for (let j = i + 1; j < extras.length; j++) {
+        const a = extras[i];
+        const b = extras[j];
+        const sameFamily =
+          (a.id.startsWith("sit:") && b.id.startsWith("quest:") && zoneQuestUsesSit(b.id.slice(6), a.id.slice(4)))
+          || (b.id.startsWith("sit:") && a.id.startsWith("quest:") && zoneQuestUsesSit(a.id.slice(6), b.id.slice(4)));
+        if (sameFamily) continue;
+        const sent = a.sentences.filter((id) => b.sentences.includes(id));
+        const gaps = a.gaps.filter((id) => b.gaps.includes(id));
+        if (sent.length) shared.push(`${a.id} ∩ ${b.id} sentences ${sent.join(",")}`);
+        if (gaps.length) shared.push(`${a.id} ∩ ${b.id} gaps ${gaps.join(",")}`);
+      }
+    }
+    expect(shared).toEqual([]);
+    expect(extraOwnedTaskIds().gaps.size).toBeGreaterThan(20);
+  });
+});
+
+function zoneQuestUsesSit(questId: string, sitId: string): boolean {
+  return ZONES.some((z) => z.quests.some((q) => q.id === questId && q.situation === sitId && !q.sentenceIds && !q.gapIds));
+}
 
 describe("galaxy map", () => {
   it("keeps 11 planets and one boss each, plus extra lessons after the boss", () => {

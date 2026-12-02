@@ -1,5 +1,5 @@
 import { creditCanDo, extraGapsForGrade, extraSentencesForGrade } from "../curriculum";
-import { GAP_TASKS, SENTENCES, SITUATION_BY_ID, situationsForZone, WORD_BY_ID, WORDS_BY_TOPIC, ZONES } from "./content";
+import { extraOwnedTaskIds, GAP_TASKS, SENTENCES, SITUATION_BY_ID, WORD_BY_ID, WORDS_BY_TOPIC, ZONES } from "./content";
 import { DIALOGUE_BY_ID, MONOLOGUE_BY_ID, READING_BY_ID, WRITE_BY_ID } from "./skills";
 import { todayStr, yesterdayStr } from "./storage";
 import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, SituationId, Word, Zone } from "./types";
@@ -100,12 +100,13 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   };
 
   const skillQuest = Boolean(quest.dialogueId || quest.monologueId || quest.readingId || quest.writeId || quest.gapIds?.length);
-  const sitId: SituationId | undefined = quest.situation ?? (skillQuest ? undefined : situationsForZone(zone.id).find((s) => !s.dialogueId && !s.monologueId && !s.readingId && !s.writeId)?.id);
+  const sitId: SituationId | undefined = quest.situation;
   const sit = sitId ? SITUATION_BY_ID[sitId] : undefined;
   const wordIds = quest.wordIds ?? sit?.wordIds ?? [];
   const gapIds = quest.gapIds ?? sit?.gapIds ?? [];
   const sentenceIds = quest.sentenceIds ?? sit?.sentenceIds ?? [];
   const sitForced = Boolean(quest.situation || skillQuest);
+  const owned = sitForced ? { gaps: new Set<string>(), sents: new Set<string>() } : extraOwnedTaskIds();
   const sitWords = wordIds.map((id) => WORD_BY_ID[id]).filter((w): w is Word => Boolean(w));
   const allGaps = [...GAP_TASKS, ...extraGapsForGrade(state.grade)];
   const allSents = [...SENTENCES, ...extraSentencesForGrade(state.grade)];
@@ -180,7 +181,7 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   }
   steps.unshift(...skillSteps);
 
-  const gapPool = allGaps.filter((g) => g.lvl <= Math.min(3, level + 1));
+  const gapPool = allGaps.filter((g) => g.lvl <= Math.min(3, level + 1) && !owned.gaps.has(g.id));
   const sitGaps = gapIds.length ? allGaps.filter((g) => gapIds.includes(g.id)) : [];
   const topicGaps = gapPool.filter((g) => g.topic === zone.id);
   const preferSitGap = sitGaps.length > 0 && (sitForced || Math.random() < 0.7);
@@ -188,7 +189,7 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   const gap = gapSrc[Math.floor(Math.random() * gapSrc.length)];
   if (gap) steps.push({ kind: "gap", task: gap });
 
-  const sentPool = allSents.filter((s) => s.lvl <= Math.min(3, level + 1));
+  const sentPool = allSents.filter((s) => s.lvl <= Math.min(3, level + 1) && !owned.sents.has(s.id));
   const sitSents = sentenceIds.length ? allSents.filter((s) => sentenceIds.includes(s.id)) : [];
   const topicSent = sentPool.filter((s) => s.topic === zone.id);
   if (questIdx >= 1 || isBoss || sitForced || sitSents.length) {
