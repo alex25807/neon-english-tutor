@@ -3,7 +3,8 @@ export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "acti
 export type Grade = 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export type Skin = "quest" | "efir";
 export type CanDoSkill = "listen" | "speak" | "read" | "write" | "grammar";
-export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare" | "markers" | "duel" | "plans" | "diddoes" | "ask" | "talk" | "phone" | "mono" | "read" | "write";
+export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare" | "markers" | "duel" | "plans" | "diddoes" | "ask" | "talk" | "phone" | "mono" | "read" | "write" | "book";
+export type SceneId = "zoo" | "room" | "cafe" | "weather" | "compare" | "park" | "school" | "shop" | "doctor" | "clock" | "hello" | "phone" | "farm" | "picnic" | "tent" | "card";
 
 export type FactoryTarget = "plus" | "minus" | "question";
 
@@ -116,11 +117,18 @@ export interface ReadingQuestion {
   answer: string;
 }
 
+export interface ReadingSentence {
+  en: string;
+  ru: string;
+}
+
 export interface ReadingPassage {
   id: string;
   title: string;
   text: string;
   questions: ReadingQuestion[];
+  scene?: SceneId;
+  sentences?: ReadingSentence[];
 }
 
 export interface WriteSlot {

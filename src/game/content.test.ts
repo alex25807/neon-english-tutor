@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
+import { PICTURE_SITUATIONS, SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
+import { photoCredit } from "./photoCredits";
+import { SCENE_PHOTOS } from "./scenePhotos";
 
 describe("word bank", () => {
   it("gives every word a unique id, unique English lemma, and an emoji", () => {
@@ -53,7 +56,7 @@ describe("galaxy map", () => {
     expect(SITUATIONS.map((s) => s.id)).toEqual([
       "cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare",
       "markers", "duel", "plans", "diddoes", "ask",
-      "talk", "phone", "mono", "read", "write",
+      "talk", "phone", "mono", "read", "write", "book",
     ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
@@ -74,11 +77,41 @@ describe("galaxy map", () => {
     expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "mono")).toBe(true);
     expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.situation === "read")).toBe(true);
     expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "write")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "book")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);
       for (const id of sit.gapIds) expect(GAP_TASKS.some((g) => g.id === id)).toBe(true);
+      if (sit.scene) expect(SCENE_CAPTION[sit.scene]).toBeTruthy();
     }
+    expect(SITUATION_SCENE.compare).toBe("compare");
+    expect(SITUATION_SCENE.book).toBe("room");
+    expect(SITUATION_SCENE.town).toBe("farm");
+    expect(SITUATION_SCENE.doctor).toBe("doctor");
+    expect(SITUATION_SCENE.time).toBe("clock");
+    expect(SITUATION_SCENE.talk).toBe("hello");
+    for (const id of PICTURE_SITUATIONS) {
+      const sit = SITUATIONS.find((s) => s.id === id)!;
+      expect(sit.scene).toBeTruthy();
+      expect(SCENE_CAPTION[sit.scene!]).toBeTruthy();
+    }
+    expect(Object.keys(SCENE_CAPTION)).toHaveLength(16);
+    expect(Object.keys(SCENE_PHOTOS).sort()).toEqual(Object.keys(SCENE_CAPTION).sort());
+    for (const photo of Object.values(SCENE_PHOTOS)) {
+      expect(photo.files.length).toBeGreaterThan(0);
+      expect(photo.labels.length).toBeGreaterThan(0);
+      for (const file of photo.files) {
+        expect(file.endsWith(".webp")).toBe(true);
+        const credit = photoCredit(file);
+        expect(credit.author.length).toBeGreaterThan(2);
+        expect(credit.sourceUrl.startsWith("https://commons.wikimedia.org/wiki/File:")).toBe(true);
+        expect(credit.licenseUrl.startsWith("https://")).toBe(true);
+        expect(credit.modified).toBe(true);
+      }
+    }
+    const greetBook = ZONES.find((z) => z.id === "greet")!.quests.find((q) => q.id === "greet-book");
+    expect(greetBook?.situation).toBe("book");
+    expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.id === "stories-book" && q.readingId === "book-park")).toBe(true);
   });
 });
 

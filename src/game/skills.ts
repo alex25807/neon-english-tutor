@@ -194,7 +194,18 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "read-zoo",
     title: "Табличка зоопарка",
+    scene: "zoo",
     text: "Welcome to Neon Zoo. The giraffe is taller than the cat. The fox is faster than the hippo. There is a quiet pond for ducks. You can see a big elephant near the gate. Please do not feed the animals. The shop is next to the gate. It is open from nine o'clock. Come in and have a good day.",
+    sentences: [
+      { en: "Welcome to Neon Zoo.", ru: "Добро пожаловать в Неон-зоопарк." },
+      { en: "The giraffe is taller than the cat.", ru: "Жираф выше кота." },
+      { en: "The fox is faster than the hippo.", ru: "Лиса быстрее бегемота." },
+      { en: "There is a quiet pond for ducks.", ru: "Там тихий пруд для уток." },
+      { en: "You can see a big elephant near the gate.", ru: "У ворот большой слон." },
+      { en: "Please do not feed the animals.", ru: "Пожалуйста, не кормите животных." },
+      { en: "The shop is next to the gate.", ru: "Магазин рядом с воротами." },
+      { en: "It is open from nine o'clock.", ru: "Он открыт с девяти часов." },
+    ],
     questions: [
       { q: "Is the giraffe taller than the cat?", options: ["Yes", "No", "We don't know"], answer: "Yes" },
       { q: "Where is the shop?", options: ["Next to the gate", "In the pond", "On the elephant"], answer: "Next to the gate" },
@@ -204,7 +215,17 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "read-letter",
     title: "Письмо другу",
+    scene: "park",
     text: "Hi Max! Yesterday I was at the park with my sister. We played and ate a cake. The park is quieter than the city. Today I am at home. There is a sofa in my room. Tomorrow I will go to the zoo. I am going to see a giraffe. Write back soon. Volt",
+    sentences: [
+      { en: "Yesterday I was at the park with my sister.", ru: "Вчера я был в парке с сестрой." },
+      { en: "We played and ate a cake.", ru: "Мы играли и ели торт." },
+      { en: "The park is quieter than the city.", ru: "Парк тише города." },
+      { en: "Today I am at home.", ru: "Сегодня я дома." },
+      { en: "There is a sofa in my room.", ru: "В комнате есть диван." },
+      { en: "Tomorrow I will go to the zoo.", ru: "Завтра я пойду в зоопарк." },
+      { en: "I am going to see a giraffe.", ru: "Я собираюсь увидеть жирафа." },
+    ],
     questions: [
       { q: "Where was Volt yesterday?", options: ["At the park", "At the zoo", "At school"], answer: "At the park" },
       { q: "What will he do tomorrow?", options: ["Go to the zoo", "Eat a cake", "Sit on a sofa"], answer: "Go to the zoo" },
@@ -214,7 +235,15 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "read-weather",
     title: "Прогноз Вольта",
+    scene: "weather",
     text: "It is windy today. I like winter, but spring is better than winter. Tomorrow it will be sunny. We will play in the garden. There are two lamps in the kitchen. Mum has to help. See you at three o'clock near the school. Don't be late!",
+    sentences: [
+      { en: "It is windy today.", ru: "Сегодня ветрено." },
+      { en: "Spring is better than winter.", ru: "Весна лучше зимы." },
+      { en: "Tomorrow it will be sunny.", ru: "Завтра будет солнечно." },
+      { en: "We will play in the garden.", ru: "Мы поиграем в саду." },
+      { en: "See you at three o'clock near the school.", ru: "Увидимся в три у школы." },
+    ],
     questions: [
       { q: "What is the weather like today?", options: ["Windy", "Sunny", "Rainy"], answer: "Windy" },
       { q: "When will they play?", options: ["Tomorrow", "Yesterday", "At night only"], answer: "Tomorrow" },
@@ -224,6 +253,7 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "efir-zoo-show",
     title: "Выпуск: кто быстрее",
+    scene: "zoo",
     text: "Good evening. This is Neon Show. Today we are at the zoo. A fox is faster than a hippo. A giraffe is taller than a cat. The elephant is the biggest animal here. Children must not feed the animals. If it rains, we will stay in the shop. Thank you for watching.",
     questions: [
       { q: "Who is faster, a fox or a hippo?", options: ["A fox", "A hippo", "A cat"], answer: "A fox" },
@@ -234,6 +264,7 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "g5-park",
     title: "День в парке",
+    scene: "park",
     text: "On Sunday I was at the park at five o'clock. I was reading under a tree. My sister was playing with a ball. There were many children. Mum said we must go home at six. We should take water next time. The park is better than the noisy city. I like Sundays.",
     questions: [
       { q: "What was he doing at five?", options: ["Reading", "Swimming", "Cooking"], answer: "Reading" },
@@ -244,6 +275,7 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "g6-farm",
     title: "Тихая ферма",
+    scene: "park",
     text: "The village is quieter than the city. Cows live on a farm. There is some milk in the fridge. There are many pens on the desk, but there is not much sugar. This farm is more beautiful than the noisy street. I think we should go there in spring.",
     questions: [
       { q: "Where do cows live?", options: ["On a farm", "In the fridge", "On the desk"], answer: "On a farm" },
@@ -254,11 +286,57 @@ export const READINGS: ReadingPassage[] = [
   {
     id: "g10-school-show",
     title: "Выпуск: школа",
+    scene: "school",
     text: "This is School Hour. Some students think schools need more sport. Others like English and Maths. Yesterday we saw a lesson about time. We have already finished the test. If it rains, we will stay in the hall. On the one hand, sport is good. On the other hand, we must read too. Thank you for listening.",
     questions: [
       { q: "Have they finished the test?", options: ["Yes, already", "Not yet", "Tomorrow"], answer: "Yes, already" },
       { q: "What will they do if it rains?", options: ["Stay in the hall", "Go to the zoo", "Feed cows"], answer: "Stay in the hall" },
       { q: "What do some students want more of?", options: ["Sport", "Sugar", "Lions"], answer: "Sport" },
+    ],
+  },
+  {
+    id: "book-room",
+    title: "Комната Вольта",
+    scene: "room",
+    text: "This is Volt's room. There is a sofa and a lamp. The lamp is on the table. Volt likes his quiet room. His friend Max sits on the sofa. They look at a book. The book is about a park. There is a cat on the sofa too. The cat is smaller than Volt. It is a good day at home. Come in and sit down.",
+    sentences: [
+      { en: "This is Volt's room.", ru: "Это комната Вольта." },
+      { en: "There is a sofa and a lamp.", ru: "Там диван и лампа." },
+      { en: "The lamp is on the table.", ru: "Лампа на столе." },
+      { en: "Volt likes his quiet room.", ru: "Вольту нравится тихая комната." },
+      { en: "His friend Max sits on the sofa.", ru: "Его друг Макс сидит на диване." },
+      { en: "They look at a book.", ru: "Они смотрят книжку." },
+      { en: "The book is about a park.", ru: "Книжка про парк." },
+      { en: "There is a cat on the sofa too.", ru: "На диване ещё кот." },
+      { en: "The cat is smaller than Volt.", ru: "Кот меньше Вольта." },
+      { en: "It is a good day at home.", ru: "Дома хороший день." },
+    ],
+    questions: [
+      { q: "Where is the lamp?", options: ["On the table", "In the park", "On the cat"], answer: "On the table" },
+      { q: "Who sits on the sofa?", options: ["Max", "A giraffe", "A doctor"], answer: "Max" },
+      { q: "Is the cat smaller than Volt?", options: ["Yes", "No", "We don't know"], answer: "Yes" },
+    ],
+  },
+  {
+    id: "book-park",
+    title: "Вольт в парке",
+    scene: "park",
+    text: "Volt goes to the park with Max. There is a tree and a pond. Ducks swim in the pond. The park is quieter than the street. Max has a ball. They play near the tree. Then they sit and read a book. The book is about a giraffe. Tomorrow they will go to the zoo. See you in the park!",
+    sentences: [
+      { en: "Volt goes to the park with Max.", ru: "Вольт идёт в парк с Максом." },
+      { en: "There is a tree and a pond.", ru: "Там дерево и пруд." },
+      { en: "Ducks swim in the pond.", ru: "Утки плавают в пруду." },
+      { en: "The park is quieter than the street.", ru: "Парк тише улицы." },
+      { en: "Max has a ball.", ru: "У Макса мяч." },
+      { en: "They play near the tree.", ru: "Они играют у дерева." },
+      { en: "Then they sit and read a book.", ru: "Потом они садятся и читают книжку." },
+      { en: "The book is about a giraffe.", ru: "Книжка про жирафа." },
+      { en: "Tomorrow they will go to the zoo.", ru: "Завтра они пойдут в зоопарк." },
+    ],
+    questions: [
+      { q: "Where do ducks swim?", options: ["In the pond", "On the sofa", "In the shop"], answer: "In the pond" },
+      { q: "Is the park quieter than the street?", options: ["Yes", "No", "We don't know"], answer: "Yes" },
+      { q: "What is the book about?", options: ["A giraffe", "A bill", "A clock"], answer: "A giraffe" },
     ],
   },
 ];

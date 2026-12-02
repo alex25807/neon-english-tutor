@@ -52,6 +52,19 @@ describe("grade-4 can-dos", () => {
     expect(canDoClosed(state, "g4-compare")).toBe(true);
     expect(prev.canDo["g4-compare"]).toBeUndefined();
   });
+
+  it("credits reading can-do from Книжка Вольта at level 1", () => {
+    const prev = defaultState();
+    const { state } = applyQuestFinish(prev, {
+      questId: "greet-book",
+      stats: { correct: 6, wrong: 0, xpEarned: 30, coinsEarned: 3, maxCombo: 2, wrongWords: [], newWords: [], speakCount: 0 },
+      wordResults: {},
+      wrongCounts: {},
+      perfect: true,
+      completed: true,
+    });
+    expect(canDoClosed(state, "g4-read")).toBe(true);
+  });
 });
 
 describe("skill content", () => {
@@ -61,12 +74,18 @@ describe("skill content", () => {
     expect(talk.turns.length).toBeGreaterThanOrEqual(4);
     expect(phone.turns.some((t) => t.en.toLowerCase().includes("speak to") || t.choices?.some((c) => c.en.toLowerCase().includes("it's") || c.en.toLowerCase().includes("it is") || c.en.toLowerCase().includes("hello, it's")))).toBe(true);
     expect(MONOLOGUES[0].tiles).toHaveLength(4);
-    const grade4Reads = READINGS.filter((r) => ["read-zoo", "read-letter", "read-weather"].includes(r.id));
+    const grade4Reads = READINGS.filter((r) => ["read-zoo", "read-letter", "read-weather", "book-room", "book-park"].includes(r.id));
+    expect(grade4Reads).toHaveLength(5);
+    const readingIds = READINGS.map((r) => r.id);
+    expect(new Set(readingIds).size).toBe(readingIds.length);
     for (const r of grade4Reads) {
       const n = wordCount(r.text);
       expect(n).toBeGreaterThanOrEqual(40);
       expect(n).toBeLessThanOrEqual(80);
       expect(r.questions).toHaveLength(3);
+      expect(r.scene).toBeTruthy();
+      expect(r.sentences?.length).toBeGreaterThan(4);
+      expect(r.sentences?.every((s) => s.en.trim() && s.ru.trim())).toBe(true);
     }
     expect(WRITE_TASKS.some((w) => w.type === "form")).toBe(true);
     expect(WRITE_TASKS.some((w) => w.type === "card")).toBe(true);

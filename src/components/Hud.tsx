@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import type { HubView } from "../game/hash";
 import type { GameState } from "../game/types";
 import { levelInfo } from "../game/engine";
 import { IconBolt, IconChat, IconFlame, IconGear, IconHeart, IconMap, IconTrophy, IconX, PlayerAvatar } from "./icons";
 
 export type Tab = "map" | "chat" | "progress";
 
-export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount }: { state: GameState; tab: Tab; onTab: (t: Tab) => void; onSettings: () => void; onExit: () => void; dueCount: number }) {
+export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount }: { state: GameState; tab: HubView; onTab: (t: Tab) => void; onSettings: () => void; onExit: () => void; dueCount: number }) {
   const li = levelInfo(state.xp);
   const tabs: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: "map", label: state.skin === "efir" ? "Эфир" : "Карта", icon: <IconMap className="w-4 h-4" />, badge: dueCount },
