@@ -7,6 +7,7 @@ describe("parseHash", () => {
     expect(parseHash("#/chat")).toBe("chat");
     expect(parseHash("#/progress")).toBe("progress");
     expect(parseHash("#/play")).toBe("play");
+    expect(parseHash("#/credits")).toBe("credits");
   });
 
   it("treats empty, junk and extra segments as map", () => {
@@ -20,5 +21,6 @@ describe("parseHash", () => {
 describe("hashFor", () => {
   it("writes a slash hash", () => {
     expect(hashFor("progress")).toBe("#/progress");
+    expect(hashFor("credits")).toBe("#/credits");
   });
 });

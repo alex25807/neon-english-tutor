@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAP_TASKS, SENTENCES, SITUATIONS, TIME_MAP, WORD_BY_ID, WORDS, ZONES } from "./content";
 import { PICTURE_SITUATIONS, SCENE_CAPTION, SITUATION_SCENE } from "./scenes";
+import { photoCredit } from "./photoCredits";
 import { SCENE_PHOTOS } from "./scenePhotos";
 
 describe("word bank", () => {
@@ -99,9 +100,13 @@ describe("galaxy map", () => {
     for (const photo of Object.values(SCENE_PHOTOS)) {
       expect(photo.files.length).toBeGreaterThan(0);
       expect(photo.labels.length).toBeGreaterThan(0);
-      expect(photo.credit.length).toBeGreaterThan(2);
       for (const file of photo.files) {
         expect(file.endsWith(".webp")).toBe(true);
+        const credit = photoCredit(file);
+        expect(credit.author.length).toBeGreaterThan(2);
+        expect(credit.sourceUrl.startsWith("https://commons.wikimedia.org/wiki/File:")).toBe(true);
+        expect(credit.licenseUrl.startsWith("https://")).toBe(true);
+        expect(credit.modified).toBe(true);
       }
     }
     const greetBook = ZONES.find((z) => z.id === "greet")!.quests.find((q) => q.id === "greet-book");

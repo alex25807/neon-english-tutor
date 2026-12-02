@@ -1,8 +1,9 @@
-export type HashView = "map" | "chat" | "progress" | "play";
+export type HashView = "map" | "chat" | "progress" | "play" | "credits";
+export type HubView = Exclude<HashView, "play">;
 
 export function parseHash(hash: string): HashView {
   const raw = hash.replace(/^#\/?/, "").split("/")[0].toLowerCase();
-  if (raw === "chat" || raw === "progress" || raw === "play") return raw;
+  if (raw === "chat" || raw === "progress" || raw === "play" || raw === "credits") return raw;
   return "map";
 }
 

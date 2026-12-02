@@ -19,7 +19,7 @@ function Toggle({ on, onClick, label, desc }: { on: boolean; onClick: () => void
   );
 }
 
-export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, showReset = true }: {
+export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true }: {
   open: boolean;
   onClose: () => void;
   state: GameState;
@@ -28,6 +28,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
   onReset: () => void;
   onExport?: () => void;
   onImport?: (raw: string) => boolean;
+  onCredits?: () => void;
   showReset?: boolean;
 }) {
   const s = state.settings;
@@ -106,6 +107,11 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
         )}
         {importMsg === "ok" && <p className="text-limey font-bold text-xs">Прогресс загружен!</p>}
         {importMsg === "bad" && <p className="text-hot font-bold text-xs">Файл не подошёл. Нужен сохранённый JSON этой игры.</p>}
+        {onCredits && (
+          <button type="button" onClick={onCredits} className="w-full text-left text-xs font-bold text-white/60 hover:text-neon underline decoration-white/20 transition-colors">
+            Авторы фото
+          </button>
+        )}
         {showReset && (
           <div className="border-t-2 border-edge pt-4">
             <NeonButton tone="dark" className="w-full" onClick={onReset}>Сбросить весь прогресс</NeonButton>

@@ -1,6 +1,8 @@
+import { photoCredit } from "../game/photoCredits";
 import { SCENE_CAPTION } from "../game/scenes";
 import { SCENE_PHOTOS, type SceneLabel } from "../game/scenePhotos";
 import type { SceneId } from "../game/types";
+import PhotoCredit from "./PhotoCredit";
 
 const BASE = `${import.meta.env.BASE_URL}scenes/`;
 
@@ -33,8 +35,17 @@ export default function LessonScene({ id, className }: { id: SceneId; className?
           <Tag key={`${label.en}-${label.x}`} label={label} />
         ))}
       </div>
-      <figcaption className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-widest text-white/45 border-t border-edge">
-        {caption} · {photo.credit}
+      <figcaption className="border-t border-edge">
+        <div className={photo.files.length > 1 ? "grid grid-cols-2" : ""}>
+          {photo.files.map((file) => (
+            <div key={file} className="px-3 py-1.5 text-[10px] font-bold leading-snug text-white/50">
+              <PhotoCredit credit={photoCredit(file)} />
+            </div>
+          ))}
+        </div>
+        <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-widest text-white/45">
+          {caption}
+        </div>
       </figcaption>
     </figure>
   );
