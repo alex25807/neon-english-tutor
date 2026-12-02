@@ -26,6 +26,7 @@ export const IconArrowRight = (p: P) => (<S {...p}><path d="M4 12h15M13 5.5 19.5
 export const IconSend = (p: P) => (<S {...p} fill><path d="M3 11.5 21 3l-6.5 18-3.2-7.3L3 11.5z" /></S>);
 export const IconSparkle = (p: P) => (<S {...p} fill><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2z" /></S>);
 export const IconPortal = (p: P) => (<S {...p}><ellipse cx="12" cy="12" rx="9" ry="9" /><ellipse cx="12" cy="12" rx="5.5" ry="9" transform="rotate(35 12 12)" /><ellipse cx="12" cy="12" rx="5.5" ry="9" transform="rotate(-35 12 12)" /></S>);
+export const IconChest = (p: P) => (<S {...p} vb="0 0 24 24"><path d="M3 9.5h18v10.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5z" fill="currentColor" stroke="none" opacity="0.9" /><path d="M3 9.5 5 4h14l2 5.5" /><path d="M12 4v18" /><rect x="10" y="11" width="4" height="4" rx="1" fill="#ffd60a" stroke="none" /></S>);
 export const IconBoss = (p: P) => (<S {...p} fill><path d="M12 2a8 8 0 0 0-8 8v6l3 2v3l3-1.5L12 21l2-1.5L17 21v-3l3-2v-6a8 8 0 0 0-8-8z" /><circle cx="8.7" cy="10" r="1.9" fill="#0a0522" /><circle cx="15.3" cy="10" r="1.9" fill="#0a0522" /><path d="M8.5 15h7l-1.2 2h-4.6L8.5 15z" fill="#0a0522" /></S>);
 
 export function VoltRobot({ mood = "happy", className }: { mood?: "happy" | "sad" | "wow" | "cool"; className?: string }) {
