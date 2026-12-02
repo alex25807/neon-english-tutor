@@ -7,12 +7,14 @@ import QuestMap from "./components/QuestMap";
 import QuestPlayer from "./components/QuestPlayer";
 import SettingsModal from "./components/SettingsModal";
 import { Confetti, Modal, NeonButton, ToastHost } from "./components/ui";
+import EfirBoard from "./components/EfirBoard";
+import { skinForGrade } from "./curriculum";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, xpToReachLevel } from "./game/engine";
 import { parseHash, writeHash } from "./game/hash";
 import { stopSpeaking } from "./game/speech";
 import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
-import type { ChatMsg, FinishPayload, GameState, QuestDef, Settings, Toast, Zone } from "./game/types";
+import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
 function SpaceBg() {
   return (<div className="fixed inset-0 z-0 bg-space overflow-hidden pointer-events-none"><div className="stars" /><div className="stars2" /><div className="grid-floor" /></div>);
@@ -32,6 +34,10 @@ export default function App() {
   activeRef.current = active;
 
   useEffect(() => { saveState(state); }, [state]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("skin-efir", state.skin === "efir");
+    return () => document.documentElement.classList.remove("skin-efir");
+  }, [state.skin]);
   useEffect(() => () => stopSpeaking(), []);
   useEffect(() => {
     const initial = parseHash(window.location.hash);
@@ -52,12 +58,14 @@ export default function App() {
 
   const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
 
-  const handleOnboarding = (profile: { name: string; avatar: number }, startLevel: number) => {
+  const handleOnboarding = (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => {
     setState((s) => {
       const drafted: GameState = {
         ...s,
         profile,
         startLevel,
+        grade,
+        skin: skinForGrade(grade),
         xp: Math.max(s.xp, xpToReachLevel(startLevel)),
         streak: { count: 1, lastDay: todayStr() },
       };
@@ -156,7 +164,9 @@ export default function App() {
         <>
           <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} />
           <main className="relative z-10">
-            {tab === "map" && <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onLocked={(msg: string) => pushToast({ title: "Заперто!", desc: msg, tone: "pink" })} />}
+            {tab === "map" && (state.skin === "efir"
+              ? <EfirBoard state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />
+              : <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onLocked={(msg: string) => pushToast({ title: "Заперто!", desc: msg, tone: "pink" })} />)}
             {tab === "chat" && <ChatPanel state={state} onAppend={(msgs: ChatMsg[]) => setState((s: GameState) => ({ ...s, chat: [...s.chat, ...msgs].slice(-120) }))} onToast={pushToast} onSpeakSuccess={speakSuccess} />}
             {tab === "progress" && <ProgressTab state={state} chestReady={chestReady} onClaimChest={claimChest} onBuyHeart={buyHeart} />}
           </main>
@@ -164,7 +174,7 @@ export default function App() {
       ) : (
         <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onToast={pushToast} />
       )}
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} />
       <Modal open={resetConfirm} onClose={() => setResetConfirm(false)}>
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
         <p className="text-white/70 font-bold text-sm mt-2">Это действие нельзя отменить!</p>

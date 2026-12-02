@@ -81,7 +81,8 @@ describe("dictation and minimal pairs", () => {
   });
 
   it("builds original kid pairs without repeating LingAme dumps", () => {
-    expect(MINIMAL_PAIR_BANK).toHaveLength(5);
+    expect(MINIMAL_PAIR_BANK.length).toBeGreaterThanOrEqual(13);
+    expect(MINIMAL_PAIR_BANK.some((p) => p.a === "Do you like pizza" || p.b === "Do you like pizza")).toBe(true);
     const picked = pickMinimalPairPrompt(() => 0);
     expect(picked.en).toBe("ship");
     expect(pairPrompts().every((p) => p.kind === "pair")).toBe(true);

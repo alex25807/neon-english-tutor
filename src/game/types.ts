@@ -1,6 +1,9 @@
 export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "actions" | "jobs" | "yesterday" | "stories" | "memories" | "trips";
 
-export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare" | "markers" | "duel" | "plans" | "diddoes" | "ask";
+export type Grade = 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type Skin = "quest" | "efir";
+export type CanDoSkill = "listen" | "speak" | "read" | "write" | "grammar";
+export type SituationId = "cafe" | "shop" | "doctor" | "time" | "weather" | "home" | "town" | "school" | "compare" | "markers" | "duel" | "plans" | "diddoes" | "ask" | "talk" | "phone" | "mono" | "read" | "write";
 
 export type FactoryTarget = "plus" | "minus" | "question";
 
@@ -28,6 +31,13 @@ export interface QuestDef {
   kind: "lesson" | "boss";
   steps: number;
   situation?: SituationId;
+  dialogueId?: string;
+  monologueId?: string;
+  readingId?: string;
+  writeId?: string;
+  wordIds?: string[];
+  sentenceIds?: string[];
+  gapIds?: string[];
 }
 
 export interface Zone {
@@ -72,6 +82,62 @@ export interface CardState {
   correct: number;
 }
 
+export interface DialogueChoice {
+  en: string;
+  ru: string;
+  ok: boolean;
+}
+
+export interface DialogueTurn {
+  speaker: "npc" | "me";
+  en: string;
+  ru: string;
+  choices?: DialogueChoice[];
+}
+
+export interface DialogueScript {
+  id: string;
+  title: string;
+  npc: string;
+  turns: DialogueTurn[];
+}
+
+export interface MonologuePrompt {
+  id: string;
+  title: string;
+  ru: string;
+  keys: string[];
+  tiles: string[];
+}
+
+export interface ReadingQuestion {
+  q: string;
+  options: string[];
+  answer: string;
+}
+
+export interface ReadingPassage {
+  id: string;
+  title: string;
+  text: string;
+  questions: ReadingQuestion[];
+}
+
+export interface WriteSlot {
+  id: string;
+  label: string;
+  answer: string;
+  options?: string[];
+}
+
+export interface WriteTask {
+  id: string;
+  type: "form" | "card" | "email";
+  title: string;
+  prompt: string;
+  slots: WriteSlot[];
+}
+
 export type Exercise =
   | { kind: "intro"; word: Word }
   | { kind: "listenChoice"; word: Word; options: string[] }
@@ -81,7 +147,11 @@ export type Exercise =
   | { kind: "match"; pairs: Word[] }
   | { kind: "build"; sentence: Sentence; tiles: string[] }
   | { kind: "gap"; task: GapTask }
-  | { kind: "speak"; word: Word };
+  | { kind: "speak"; word: Word }
+  | { kind: "dialogue"; script: DialogueScript }
+  | { kind: "monologue"; prompt: MonologuePrompt }
+  | { kind: "read"; passage: ReadingPassage }
+  | { kind: "write"; task: WriteTask };
 
 export interface ChatMsg {
   id: string;
@@ -115,6 +185,9 @@ export interface GameState {
   settings: Settings;
   boosts: { extraHearts: number };
   lastChestDay: string;
+  grade: Grade;
+  skin: Skin;
+  canDo: Record<string, number>;
   createdAt: number;
 }
 

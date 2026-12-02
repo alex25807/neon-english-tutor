@@ -53,6 +53,7 @@ describe("galaxy map", () => {
     expect(SITUATIONS.map((s) => s.id)).toEqual([
       "cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare",
       "markers", "duel", "plans", "diddoes", "ask",
+      "talk", "phone", "mono", "read", "write",
     ]);
     expect(ZONES.find((z) => z.id === "food")?.quests.some((q) => q.situation === "cafe")).toBe(true);
     expect(ZONES.find((z) => z.id === "colors")?.quests.some((q) => q.situation === "shop")).toBe(true);
@@ -68,6 +69,11 @@ describe("galaxy map", () => {
     expect(ZONES.find((z) => z.id === "trips")?.quests.some((q) => q.situation === "plans")).toBe(true);
     expect(ZONES.find((z) => z.id === "memories")?.quests.some((q) => q.situation === "diddoes")).toBe(true);
     expect(ZONES.find((z) => z.id === "yesterday")?.quests.some((q) => q.situation === "ask")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "talk")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "phone")).toBe(true);
+    expect(ZONES.find((z) => z.id === "family")?.quests.some((q) => q.situation === "mono")).toBe(true);
+    expect(ZONES.find((z) => z.id === "stories")?.quests.some((q) => q.situation === "read")).toBe(true);
+    expect(ZONES.find((z) => z.id === "greet")?.quests.some((q) => q.situation === "write")).toBe(true);
     for (const sit of SITUATIONS) {
       for (const id of sit.wordIds) expect(WORD_BY_ID[id]).toBeTruthy();
       for (const id of sit.sentenceIds) expect(SENTENCES.some((s) => s.id === id)).toBe(true);

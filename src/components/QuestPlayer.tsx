@@ -4,6 +4,7 @@ import { buildQuestRun, buildReviewRun, matchStepResults, questStartHearts, shuf
 import { stepWhy } from "../game/why";
 import { pickBestHeard, speak, speechMatches, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
 import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
+import { DialogueTask, MonologueTask, ReadTask, WriteTaskView } from "./SkillTasks";
 import { IconArrowRight, IconBoss, IconCheck, IconHeart, IconMic, IconRefresh, IconSpeaker, IconX, VoltRobot } from "./icons";
 import { Bar, Confetti, Modal, NeonButton, StarRow } from "./ui";
 
@@ -68,7 +69,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
     const line = ex.kind === "gap" && ex.task.voltHint ? ex.task.voltHint : VOLT_INTRO_LINES[ex.kind];
     setVolt({ text: line, mood: "cool" });
     let dead = false;
-    (async () => { if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(line, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (dead || !settings.voiceOn) return; if (ex.kind === "intro" || ex.kind === "listenChoice" || ex.kind === "speak") speak(ex.word.en, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "match") speak(ex.pairs.map((p) => p.en).join(", "), { rate: settings.rate, gender: settings.voiceGender }); })();
+    (async () => { if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(line, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (dead || !settings.voiceOn) return; if (ex.kind === "intro" || ex.kind === "listenChoice" || ex.kind === "speak") speak(ex.word.en, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "match") speak(ex.pairs.map((p) => p.en).join(", "), { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "dialogue") speak(ex.script.turns[0]?.en ?? "", { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "read") speak(ex.passage.text, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "monologue") speak(ex.prompt.tiles[0] ?? "", { rate: settings.rate, gender: settings.voiceGender }); })();
     return () => { dead = true; };
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps -- replay TTS when the step changes
 
@@ -181,6 +182,10 @@ function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntr
   if (ex.kind === "spell") return (<div className="anim-slide-up"><TaskHeader title="Собери слово из букв" sub={`Перевод: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} /><Speller word={ex.word} tiles={ex.tiles} onDone={(ok) => judge(ok, { word: ex.word, info: `${ex.word.en} — ${ex.word.ru}`, enAfter: ex.word.en })} /></div>);
   if (ex.kind === "match") return (<div className="anim-slide-up"><TaskHeader title="Соедини пары" sub="Английский + русский" /><Matcher pairs={ex.pairs} onWrongPair={onMatchPenalty} onAllMatched={(errorIds) => { const result = matchStepResults(ex.pairs, errorIds); judge(result.allCorrect, { wordResults: result.wordResults, wrongWordList: result.wrongWords, info: result.allCorrect ? "Все пары собраны!" : result.wrongWords.map((w) => `${w.en} — ${w.ru}`).join(", ") }); }} /></div>);
   if (ex.kind === "build") return (<div className="anim-slide-up"><TaskHeader title="Собери предложение" sub={`Перевод: ${ex.sentence.ru}`} rate={rate} gender={gender} enText={ex.sentence.en} /><Builder sentence={ex.sentence} tiles={ex.tiles} onDone={(ok) => judge(ok, { info: `${ex.sentence.en} — ${ex.sentence.ru}`, enAfter: ex.sentence.en })} /></div>);
+  if (ex.kind === "dialogue") return <DialogueTask script={ex.script} rate={rate} gender={gender} onDone={(ok, info) => judge(ok, { info, enAfter: ex.script.turns[0]?.en })} />;
+  if (ex.kind === "monologue") return <MonologueTask prompt={ex.prompt} rate={rate} gender={gender} onDone={(ok, info) => { if (ok) setSpeakCount((n) => n + 1); judge(ok, { info, enAfter: ex.prompt.tiles[0] }); }} />;
+  if (ex.kind === "read") return <ReadTask passage={ex.passage} rate={rate} gender={gender} onDone={(ok, info) => judge(ok, { info, enAfter: ex.passage.questions[0]?.answer })} />;
+  if (ex.kind === "write") return <WriteTaskView task={ex.task} onDone={(ok, info) => judge(ok, { info })} />;
   return (<div className="anim-slide-up"><TaskHeader title="Произнеси слово в микрофон" sub={`Слово: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} bigPlay /><SpeakerTask word={ex.word} rate={rate} gender={gender} onToast={onToast} onResult={(ok, heard) => { if (ok) setSpeakCount((n) => n + 1); judge(ok, { word: ex.word, info: ok ? `Распознано: «${heard}»` : `Правильно: ${ex.word.en}`, enAfter: ex.word.en }); }} /></div>);
 }
 

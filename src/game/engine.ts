@@ -1,4 +1,6 @@
+import { creditCanDo, extraGapsForGrade, extraSentencesForGrade } from "../curriculum";
 import { GAP_TASKS, SENTENCES, SITUATION_BY_ID, situationsForZone, WORD_BY_ID, WORDS_BY_TOPIC, ZONES } from "./content";
+import { DIALOGUE_BY_ID, MONOLOGUE_BY_ID, READING_BY_ID, WRITE_BY_ID } from "./skills";
 import { todayStr, yesterdayStr } from "./storage";
 import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, SituationId, Word, Zone } from "./types";
 
@@ -97,10 +99,16 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
     return s;
   };
 
-  const sitId: SituationId | undefined = quest.situation ?? (situationsForZone(zone.id)[0]?.id);
+  const skillQuest = Boolean(quest.dialogueId || quest.monologueId || quest.readingId || quest.writeId || quest.gapIds?.length);
+  const sitId: SituationId | undefined = quest.situation ?? (skillQuest ? undefined : situationsForZone(zone.id).find((s) => !s.dialogueId && !s.monologueId && !s.readingId && !s.writeId)?.id);
   const sit = sitId ? SITUATION_BY_ID[sitId] : undefined;
-  const sitForced = Boolean(quest.situation);
-  const sitWords = (sit?.wordIds ?? []).map((id) => WORD_BY_ID[id]).filter((w): w is Word => Boolean(w));
+  const wordIds = quest.wordIds ?? sit?.wordIds ?? [];
+  const gapIds = quest.gapIds ?? sit?.gapIds ?? [];
+  const sentenceIds = quest.sentenceIds ?? sit?.sentenceIds ?? [];
+  const sitForced = Boolean(quest.situation || skillQuest);
+  const sitWords = wordIds.map((id) => WORD_BY_ID[id]).filter((w): w is Word => Boolean(w));
+  const allGaps = [...GAP_TASKS, ...extraGapsForGrade(state.grade)];
+  const allSents = [...SENTENCES, ...extraSentencesForGrade(state.grade)];
 
   const sorted = [...pool].sort((a, b) => score(b) - score(a));
   const maxNew = isBoss ? 0 : questIdx === 0 ? 4 : 3;
@@ -155,16 +163,33 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
     }
   }
 
-  const gapPool = GAP_TASKS.filter((g) => g.lvl <= Math.min(3, level + 1));
-  const sitGaps = sit ? GAP_TASKS.filter((g) => sit.gapIds.includes(g.id)) : [];
+  const skillSteps: Exercise[] = [];
+  const dialogueId = quest.dialogueId ?? (quest.situation ? sit?.dialogueId : undefined);
+  const monologueId = quest.monologueId ?? (quest.situation ? sit?.monologueId : undefined);
+  const readingId = quest.readingId ?? (quest.situation ? sit?.readingId : undefined);
+  const writeId = quest.writeId ?? (quest.situation ? sit?.writeId : undefined);
+  if (dialogueId && DIALOGUE_BY_ID[dialogueId]) skillSteps.push({ kind: "dialogue", script: DIALOGUE_BY_ID[dialogueId] });
+  if (monologueId && MONOLOGUE_BY_ID[monologueId]) skillSteps.push({ kind: "monologue", prompt: MONOLOGUE_BY_ID[monologueId] });
+  if (readingId && READING_BY_ID[readingId]) skillSteps.push({ kind: "read", passage: READING_BY_ID[readingId] });
+  if (writeId === "write-form") {
+    for (const id of ["write-form", "write-card", "write-email"] as const) {
+      if (WRITE_BY_ID[id]) skillSteps.push({ kind: "write", task: WRITE_BY_ID[id] });
+    }
+  } else if (writeId && WRITE_BY_ID[writeId]) {
+    skillSteps.push({ kind: "write", task: WRITE_BY_ID[writeId] });
+  }
+  steps.unshift(...skillSteps);
+
+  const gapPool = allGaps.filter((g) => g.lvl <= Math.min(3, level + 1));
+  const sitGaps = gapIds.length ? allGaps.filter((g) => gapIds.includes(g.id)) : [];
   const topicGaps = gapPool.filter((g) => g.topic === zone.id);
   const preferSitGap = sitGaps.length > 0 && (sitForced || Math.random() < 0.7);
   const gapSrc = preferSitGap ? sitGaps : topicGaps.length && Math.random() < 0.7 ? topicGaps : gapPool;
   const gap = gapSrc[Math.floor(Math.random() * gapSrc.length)];
   if (gap) steps.push({ kind: "gap", task: gap });
 
-  const sentPool = SENTENCES.filter((s) => s.lvl <= Math.min(3, level + 1));
-  const sitSents = sit ? SENTENCES.filter((s) => sit.sentenceIds.includes(s.id)) : [];
+  const sentPool = allSents.filter((s) => s.lvl <= Math.min(3, level + 1));
+  const sitSents = sentenceIds.length ? allSents.filter((s) => sentenceIds.includes(s.id)) : [];
   const topicSent = sentPool.filter((s) => s.topic === zone.id);
   if (questIdx >= 1 || isBoss || sitForced || sitSents.length) {
     const preferSitSent = sitSents.length > 0 && (sitForced || questIdx >= 1 || Math.random() < 0.7);
@@ -173,15 +198,15 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
     if (sent) steps.push({ kind: "build", sentence: sent, tiles: shuffle([...sent.tokens, sent.distractor]) });
   }
 
-  if ((sitForced || sit) && sitWords.length && !steps.some((s) => s.kind === "speak" && sit!.wordIds.includes(s.word.id))) {
+  if ((sitForced || sit) && sitWords.length && !steps.some((s) => s.kind === "speak" && "word" in s && wordIds.includes(s.word.id))) {
     steps.push({ kind: "speak", word: sitWords[0] });
   }
 
   const keepSit = (s: Exercise) => {
-    if (!sit) return false;
-    if (s.kind === "gap") return sit.gapIds.includes(s.task.id);
-    if (s.kind === "build") return sit.sentenceIds.includes(s.sentence.id);
-    if (s.kind === "speak") return sit.wordIds.includes(s.word.id);
+    if (s.kind === "dialogue" || s.kind === "monologue" || s.kind === "read" || s.kind === "write") return true;
+    if (s.kind === "gap") return gapIds.includes(s.task.id);
+    if (s.kind === "build") return sentenceIds.includes(s.sentence.id);
+    if (s.kind === "speak") return wordIds.includes(s.word.id);
     return false;
   };
 
@@ -330,6 +355,7 @@ export function applyQuestFinish(
     mistakes,
     quests,
     streak,
+    canDo: creditCanDo(state.canDo, payload.questId ?? "", state.grade, payload.completed),
     perfects: state.perfects + (payload.completed && payload.perfect ? 1 : 0),
     bossesDown: state.bossesDown + (payload.completed && payload.questId?.endsWith("-3") && payload.stats.correct > 0 ? 1 : 0),
   };

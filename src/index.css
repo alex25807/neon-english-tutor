@@ -26,6 +26,16 @@ body {
   overflow-x: hidden;
 }
 
+html.skin-efir {
+  --color-void: #070b14;
+  --color-deep: #0c1524;
+  --color-panel: #122033;
+  --color-panel2: #173049;
+  --color-edge: #2a4a6a;
+  --color-neon: #7dd3fc;
+  --color-pinky: #93c5fd;
+}
+
 ::selection {
   background: #ff2ec4;
   color: #fff;
