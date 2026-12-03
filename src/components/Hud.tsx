@@ -33,7 +33,10 @@ export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount }:
         <button onClick={onExit} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-hot hover:border-hot/60 flex items-center justify-center" aria-label="Выйти"><IconX className="w-5 h-5" /></button>
       </div>
       <nav className="flex gap-2 mt-4">
-        {tabs.map((t) => (<button key={t.id} onClick={() => onTab(t.id)} className={`btn-arcade relative flex items-center gap-2 px-4 py-2.5 rounded-t-xl border-2 border-b-0 font-display text-xs uppercase tracking-wider transition-colors ${tab === t.id ? "bg-deep border-edge text-neon shadow-[0_-4px_18px_rgba(0,229,255,0.2)]" : "bg-panel/50 border-transparent text-white/50 hover:text-white/80"}`}>{t.icon}{t.label}{!!t.badge && t.badge > 0 && (<span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-pinky text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-deep shadow-[0_0_10px_rgba(255,46,196,0.8)]">{t.badge}</span>)}</button>))}
+        {tabs.map((t) => {
+          const active = t.id === "map" ? tab === "map" || tab === "extra" : tab === t.id;
+          return (<button key={t.id} onClick={() => onTab(t.id)} className={`btn-arcade relative flex items-center gap-2 px-4 py-2.5 rounded-t-xl border-2 border-b-0 font-display text-xs uppercase tracking-wider transition-colors ${active ? "bg-deep border-edge text-neon shadow-[0_-4px_18px_rgba(0,229,255,0.2)]" : "bg-panel/50 border-transparent text-white/50 hover:text-white/80"}`}>{t.icon}{t.label}{!!t.badge && t.badge > 0 && (<span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-pinky text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-deep shadow-[0_0_10px_rgba(255,46,196,0.8)]">{t.badge}</span>)}</button>);
+        })}
       </nav>
     </header>
   );

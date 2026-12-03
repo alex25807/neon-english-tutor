@@ -1,8 +1,9 @@
 import { creditCanDo, extraGapsForGrade, extraSentencesForGrade } from "../curriculum";
-import { GAP_TASKS, SENTENCES, SITUATION_BY_ID, situationsForZone, WORD_BY_ID, WORDS_BY_TOPIC, ZONES } from "./content";
+import { GAP_TASKS, SENTENCES, SITUATION_BY_ID, WORD_BY_ID, WORDS, WORDS_BY_TOPIC } from "./content";
+import { findQuest, isTopicId, MAIN_ZONES } from "./map";
 import { DIALOGUE_BY_ID, MONOLOGUE_BY_ID, READING_BY_ID, WRITE_BY_ID } from "./skills";
 import { todayStr, yesterdayStr } from "./storage";
-import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, SituationId, Word, Zone } from "./types";
+import type { CardState, Exercise, FinishEffects, FinishPayload, GameState, QuestDef, TopicId, Word, Zone } from "./types";
 
 export const SRS_INTERVALS = [0, 10 * 60_000, 60 * 60_000, 12 * 3_600_000, 86_400_000, 3 * 86_400_000];
 
@@ -17,8 +18,53 @@ export function updCard(card: CardState, correct: boolean, now: number): CardSta
 }
 
 export function dueWords(state: GameState, now = Date.now()): Word[] {
-  const all = ZONES.flatMap((z) => WORDS_BY_TOPIC(z.id));
-  return all.filter((w) => { const c = state.cards[w.id]; return c && c.seen > 0 && c.due <= now; });
+  return WORDS.filter((w) => {
+    const c = state.cards[w.id];
+    return c && c.seen > 0 && c.due <= now;
+  });
+}
+
+export function zoneTopics(zone: Zone): TopicId[] {
+  if (zone.topics?.length) return zone.topics;
+  if (isTopicId(zone.id)) return [zone.id];
+  return [];
+}
+
+export function wordsForZone(zone: Zone): Word[] {
+  const topics = zoneTopics(zone);
+  if (topics.length) return topics.flatMap((t) => WORDS_BY_TOPIC(t));
+  return WORDS;
+}
+
+export function wordsForQuest(zone: Zone, quest: QuestDef): Word[] {
+  if (quest.topics?.length) return quest.topics.flatMap((t) => WORDS_BY_TOPIC(t));
+  return wordsForZone(zone);
+}
+
+export function zoneDueCount(state: GameState, zone: Zone, now = Date.now()): number {
+  const ids = new Set(wordsForZone(zone).map((w) => w.id));
+  return dueWords(state, now).filter((w) => ids.has(w.id)).length;
+}
+
+export function zoneQuestDone(state: GameState, zone: Zone): number {
+  return zone.quests.filter((q) => (state.quests[q.id]?.done ?? 0) > 0).length;
+}
+
+export function suggestReviewZones(state: GameState, now = Date.now()): { zone: Zone; due: number }[] {
+  return MAIN_ZONES
+    .map((zone) => ({ zone, due: zoneDueCount(state, zone, now) }))
+    .filter((row) => row.due > 0)
+    .sort((a, b) => b.due - a.due);
+}
+
+export function suggestZone(state: GameState, now = Date.now()): { zone: Zone; reason: "review" | "new" | "continue" } | null {
+  const due = suggestReviewZones(state, now)[0];
+  if (due) return { zone: due.zone, reason: "review" };
+  const fresh = MAIN_ZONES.find((z) => zoneQuestDone(state, z) === 0);
+  if (fresh) return { zone: fresh, reason: "new" };
+  const partial = MAIN_ZONES.find((z) => zoneQuestDone(state, z) < z.quests.length);
+  if (partial) return { zone: partial, reason: "continue" };
+  return null;
 }
 
 export function masteredCount(state: GameState): number {
@@ -40,17 +86,10 @@ export function levelInfo(xp: number): { level: number; into: number; need: numb
   return { level, into: rest, need: xpNeed(level) };
 }
 
-export const zoneUnlocked = (zone: Zone, level: number) => level >= zone.reqLevel;
+export const zoneUnlocked = (_zone: Zone, _level?: number) => true;
 
-export function questUnlocked(state: GameState, zone: Zone, idx: number): boolean {
-  if (!zoneUnlocked(zone, levelInfo(state.xp).level)) return false;
-  const quest = zone.quests[idx];
-  if (quest?.situation) return true;
-  const chain = zone.quests.filter((q) => !q.situation);
-  const chainIdx = chain.findIndex((q) => q.id === quest?.id);
-  if (chainIdx <= 0) return true;
-  const prev = chain[chainIdx - 1];
-  return (state.quests[prev.id]?.done ?? 0) > 0;
+export function questUnlocked(_state: GameState, _zone: Zone, _idx: number): boolean {
+  return true;
 }
 
 export function questDoneCount(state: GameState): number { return Object.values(state.quests).filter((q) => q.done > 0).length; }
@@ -60,7 +99,7 @@ export function zoneBoss(zone: Zone): QuestDef | undefined {
 }
 
 export function bossesDownCount(state: GameState): number {
-  return ZONES.filter((z) => {
+  return MAIN_ZONES.filter((z) => {
     const boss = zoneBoss(z);
     return boss ? (state.quests[boss.id]?.done ?? 0) > 0 : false;
   }).length;
@@ -74,7 +113,7 @@ export function shuffle<T>(arr: T[]): T[] {
 
 function distractors(word: Word, count: number, key: "en" | "ru"): string[] {
   const sameTopic = WORDS_BY_TOPIC(word.topic).filter((w) => w.id !== word.id);
-  const others = ZONES.flatMap((z) => WORDS_BY_TOPIC(z.id)).filter((w) => w.id !== word.id && w.topic !== word.topic);
+  const others = WORDS.filter((w) => w.id !== word.id && w.topic !== word.topic);
   const pool = shuffle([...shuffle(sameTopic), ...shuffle(others)]);
   const set = new Set<string>();
   for (const w of pool) { const v = w[key]; if (!set.has(v) && v.toLowerCase() !== word[key].toLowerCase()) set.add(v); if (set.size >= count) break; }
@@ -85,12 +124,12 @@ const isSpellable = (w: Word) => !w.en.includes(" ") && w.en.length <= 10;
 
 export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now = Date.now()): Exercise[] {
   const questIdx = zone.quests.findIndex((q) => q.id === quest.id);
-  const isBoss = quest.kind === "boss";
+  const isBoss = quest.kind === "boss" || quest.role === "test";
   const level = levelInfo(state.xp).level;
-  const zoneOrder = ZONES.map((z) => z.id);
-  const upTo = zoneOrder.indexOf(zone.id);
-  const pool: Word[] = isBoss ? zoneOrder.slice(0, upTo + 1).flatMap((t) => WORDS_BY_TOPIC(t)) : WORDS_BY_TOPIC(zone.id);
-  const lvlCap = isBoss ? 3 : Math.min(3, questIdx + 1);
+  const topics = quest.topics ?? zoneTopics(zone);
+  const pool: Word[] = wordsForQuest(zone, quest);
+  const sectionIdx = zone.quests.filter((q) => q.role === "section").findIndex((q) => q.id === quest.id);
+  const lvlCap = isBoss ? 3 : sectionIdx >= 0 ? Math.min(3, sectionIdx + 1) : Math.min(3, Math.max(1, questIdx + 1));
 
   const score = (w: Word): number => {
     const c = state.cards[w.id]; let s = Math.random() * 20;
@@ -100,21 +139,27 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   };
 
   const skillQuest = Boolean(quest.dialogueId || quest.monologueId || quest.readingId || quest.writeId || quest.gapIds?.length);
-  const sitId: SituationId | undefined = quest.situation ?? (skillQuest ? undefined : situationsForZone(zone.id).find((s) => !s.dialogueId && !s.monologueId && !s.readingId && !s.writeId)?.id);
-  const sit = sitId ? SITUATION_BY_ID[sitId] : undefined;
+  const sit = quest.situation ? SITUATION_BY_ID[quest.situation] : undefined;
   const wordIds = quest.wordIds ?? sit?.wordIds ?? [];
   const gapIds = quest.gapIds ?? sit?.gapIds ?? [];
   const sentenceIds = quest.sentenceIds ?? sit?.sentenceIds ?? [];
-  const sitForced = Boolean(quest.situation || skillQuest);
+  const sitForced = Boolean(quest.situation || skillQuest || quest.role === "write" || quest.role === "project" || quest.role === "words");
   const sitWords = wordIds.map((id) => WORD_BY_ID[id]).filter((w): w is Word => Boolean(w));
   const allGaps = [...GAP_TASKS, ...extraGapsForGrade(state.grade)];
   const allSents = [...SENTENCES, ...extraSentencesForGrade(state.grade)];
 
   const sorted = [...pool].sort((a, b) => score(b) - score(a));
-  const maxNew = isBoss ? 0 : questIdx === 0 ? 4 : 3;
+  const maxNew = isBoss || quest.role === "words" ? 0 : sectionIdx === 0 || questIdx === 0 ? 4 : 3;
   const target = isBoss ? 8 : 7;
   const words: Word[] = [];
   let newCount = 0;
+  if (quest.role === "words") {
+    const due = dueWords(state, now).filter((w) => pool.some((p) => p.id === w.id));
+    for (const w of due) {
+      if (words.length >= target) break;
+      if (!words.includes(w)) words.push(w);
+    }
+  }
   if (sitForced) {
     for (const w of sitWords) {
       if (words.length >= target) break;
@@ -181,19 +226,17 @@ export function buildQuestRun(zone: Zone, quest: QuestDef, state: GameState, now
   steps.unshift(...skillSteps);
 
   const gapPool = allGaps.filter((g) => g.lvl <= Math.min(3, level + 1));
-  const sitGaps = gapIds.length ? allGaps.filter((g) => gapIds.includes(g.id)) : [];
-  const topicGaps = gapPool.filter((g) => g.topic === zone.id);
-  const preferSitGap = sitGaps.length > 0 && (sitForced || Math.random() < 0.7);
-  const gapSrc = preferSitGap ? sitGaps : topicGaps.length && Math.random() < 0.7 ? topicGaps : gapPool;
+  const listedGaps = gapIds.length ? allGaps.filter((g) => gapIds.includes(g.id)) : [];
+  const topicGaps = gapPool.filter((g) => topics.includes(g.topic));
+  const gapSrc = listedGaps.length ? listedGaps : topicGaps.length ? topicGaps : gapPool;
   const gap = gapSrc[Math.floor(Math.random() * gapSrc.length)];
   if (gap) steps.push({ kind: "gap", task: gap });
 
   const sentPool = allSents.filter((s) => s.lvl <= Math.min(3, level + 1));
-  const sitSents = sentenceIds.length ? allSents.filter((s) => sentenceIds.includes(s.id)) : [];
-  const topicSent = sentPool.filter((s) => s.topic === zone.id);
-  if (questIdx >= 1 || isBoss || sitForced || sitSents.length) {
-    const preferSitSent = sitSents.length > 0 && (sitForced || questIdx >= 1 || Math.random() < 0.7);
-    const sentSrc = preferSitSent ? sitSents : topicSent.length ? topicSent : sentPool;
+  const listedSents = sentenceIds.length ? allSents.filter((s) => sentenceIds.includes(s.id)) : [];
+  const topicSent = sentPool.filter((s) => topics.includes(s.topic));
+  if (questIdx >= 1 || isBoss || sitForced || listedSents.length || quest.role === "section") {
+    const sentSrc = listedSents.length ? listedSents : topicSent.length ? topicSent : sentPool;
     const sent = sentSrc[Math.floor(Math.random() * sentSrc.length)];
     if (sent) steps.push({ kind: "build", sentence: sent, tiles: shuffle([...sent.tokens, sent.distractor]) });
   }
@@ -263,7 +306,7 @@ export function checkAchievements(state: GameState): string[] {
   if (done >= 1) add("first"); if (done >= 3) add("trio"); if (done >= 10) add("ten");
   if (levelInfo(state.xp).level >= 3) add("lvl3"); if (levelInfo(state.xp).level >= 5) add("lvl5");
   if (state.streak.count >= 3) add("streak3"); if (masteredCount(state) >= 25) add("words25");
-  if (bossesDownCount(state) >= 1) add("boss1"); if (bossesDownCount(state) >= ZONES.length) add("bossall");
+  if (bossesDownCount(state) >= 1) add("boss1"); if (bossesDownCount(state) >= MAIN_ZONES.length) add("bossall");
   if (state.speakDone >= 10) add("voice10"); if (state.perfects >= 1) add("perfect");
   return fresh;
 }
@@ -357,7 +400,11 @@ export function applyQuestFinish(
     streak,
     canDo: creditCanDo(state.canDo, payload.questId ?? "", state.grade, payload.completed),
     perfects: state.perfects + (payload.completed && payload.perfect ? 1 : 0),
-    bossesDown: state.bossesDown + (payload.completed && payload.questId?.endsWith("-3") && payload.stats.correct > 0 ? 1 : 0),
+    bossesDown: state.bossesDown + (() => {
+      if (!payload.completed || payload.stats.correct <= 0 || !payload.questId) return 0;
+      const found = findQuest(payload.questId);
+      return found?.quest.kind === "boss" && (found.zone.track ?? "main") === "main" ? 1 : 0;
+    })(),
   };
   const newAchievements = checkAchievements(drafted);
   const next: GameState = newAchievements.length

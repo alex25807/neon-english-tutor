@@ -4,6 +4,7 @@ import Hud from "./components/Hud";
 import Onboarding from "./components/Onboarding";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
 import ProgressTab from "./components/ProgressTab";
+import ExtraMap from "./components/ExtraMap";
 import QuestMap from "./components/QuestMap";
 import QuestPlayer from "./components/QuestPlayer";
 import SettingsModal from "./components/SettingsModal";
@@ -168,7 +169,8 @@ export default function App() {
           <main className="relative z-10">
             {tab === "map" && (state.skin === "efir"
               ? <EfirBoard state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />
-              : <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onLocked={(msg: string) => pushToast({ title: "Заперто!", desc: msg, tone: "pink" })} />)}
+              : <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onReview={() => startQuest(ZONES[0], null)} onExtra={() => goTab("extra")} />)}
+            {tab === "extra" && <ExtraMap state={state} onBack={() => goTab("map")} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />}
             {tab === "chat" && <ChatPanel state={state} onAppend={(msgs: ChatMsg[]) => setState((s: GameState) => ({ ...s, chat: [...s.chat, ...msgs].slice(-120) }))} onToast={pushToast} onSpeakSuccess={speakSuccess} />}
             {tab === "progress" && <ProgressTab state={state} chestReady={chestReady} onClaimChest={claimChest} onBuyHeart={buyHeart} />}
             {tab === "credits" && <PhotoCreditsPage />}

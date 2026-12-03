@@ -1,4 +1,5 @@
 import { parseGrade, skinForGrade } from "../curriculum";
+import { migrateQuests } from "./map";
 import type { GameState, Skin } from "./types";
 
 const KEY = "neon-english-tutor-v1";
@@ -44,7 +45,7 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     boosts: { ...base.boosts, ...(parsed.boosts ?? {}) },
     lastChestDay: typeof parsed.lastChestDay === "string" ? parsed.lastChestDay : base.lastChestDay,
     cards: parsed.cards ?? base.cards,
-    quests: parsed.quests ?? base.quests,
+    quests: migrateQuests(parsed.quests ?? base.quests),
     mistakes: parsed.mistakes ?? base.mistakes,
     chat: Array.isArray(parsed.chat) ? parsed.chat : base.chat,
     achievements: Array.isArray(parsed.achievements) ? parsed.achievements : base.achievements,
