@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SITUATION_BY_ID, ZONES } from "./content";
+import { ALL_ZONES, EXTRA_ZONES, findQuest, MAIN_ZONES } from "./map";
 import {
   applyQuestFinish,
   bossesDownCount,
@@ -12,8 +13,14 @@ import {
   EXTRA_HEART_COST,
   questStartHearts,
   questUnlocked,
+  isProjectOpen,
   levelInfo,
   matchStepResults,
+  planetEarnCount,
+  projectRemaining,
+  projectUnlockHint,
+  PROJECT_UNLOCK_NEED,
+  suggestZone,
   updCard,
   xpNeed,
   xpToReachLevel,
@@ -87,17 +94,93 @@ describe("start level XP", () => {
     expect(xpToReachLevel(3)).toBe(xpNeed(1) + xpNeed(2));
   });
 
-  it("unlocks planets that match the placement level", () => {
-    const level2 = levelInfo(xpToReachLevel(2)).level;
-    const level3 = levelInfo(xpToReachLevel(3)).level;
-    const greet = ZONES.find((z) => z.id === "greet")!;
-    const animals = ZONES.find((z) => z.id === "animals")!;
-    const food = ZONES.find((z) => z.id === "food")!;
-    expect(zoneUnlocked(greet, 1)).toBe(true);
-    expect(zoneUnlocked(animals, 1)).toBe(false);
-    expect(zoneUnlocked(animals, level2)).toBe(true);
-    expect(zoneUnlocked(food, level2)).toBe(false);
-    expect(zoneUnlocked(food, level3)).toBe(true);
+  it("keeps all seven textbook planets open at level 1", () => {
+    expect(MAIN_ZONES).toHaveLength(7);
+    for (const zone of [...MAIN_ZONES, ...EXTRA_ZONES]) {
+      expect(zoneUnlocked(zone, 1)).toBe(true);
+      expect(questUnlocked(defaultState(), zone, 0)).toBe(true);
+      const last = zone.quests.length - 1;
+      if (last < 1) continue;
+      const lastQuest = zone.quests[last];
+      if (lastQuest.role === "project") expect(questUnlocked(defaultState(), zone, last)).toBe(false);
+      else expect(questUnlocked(defaultState(), zone, last)).toBe(true);
+    }
+    expect(levelInfo(xpToReachLevel(2)).level).toBe(2);
+    expect(levelInfo(xpToReachLevel(3)).level).toBe(3);
+  });
+});
+
+describe("earned projects", () => {
+  const home = MAIN_ZONES.find((z) => z.id === "unit2")!;
+  const stories = MAIN_ZONES.find((z) => z.id === "unit4")!;
+  const projectIdx = home.quests.findIndex((q) => q.role === "project");
+  const earners = home.quests.filter((q) => q.role && q.role !== "project");
+
+  const withDone = (...ids: string[]) => {
+    const s = defaultState();
+    s.quests = Object.fromEntries(ids.map((id) => [id, { stars: 2, done: 1 }]));
+    return s;
+  };
+
+  it("needs two planet activities and uses kid-friendly remaining copy", () => {
+    expect(PROJECT_UNLOCK_NEED).toBe(2);
+    expect(projectUnlockHint(2)).toBe("Пройди ещё 2 урока на этой планете, чтобы открыть проект");
+    expect(projectUnlockHint(1)).toBe("Пройди ещё 1 урок на этой планете, чтобы открыть проект");
+    expect(questUnlocked(defaultState(), home, projectIdx)).toBe(false);
+    expect(projectRemaining(defaultState(), home)).toBe(2);
+    expect(questUnlocked(defaultState(), home, 0)).toBe(true);
+    expect(questUnlocked(defaultState(), home, home.quests.findIndex((q) => q.role === "test"))).toBe(true);
+    expect(questUnlocked(defaultState(), home, home.quests.findIndex((q) => q.role === "situation"))).toBe(true);
+  });
+
+  it("stays locked after one lesson on that planet", () => {
+    const s = withDone(earners[0].id);
+    expect(planetEarnCount(s, home)).toBe(1);
+    expect(questUnlocked(s, home, projectIdx)).toBe(false);
+    expect(projectRemaining(s, home)).toBe(1);
+  });
+
+  it("unlocks after two section/situation/write/words/test completions on that planet", () => {
+    const pairs: [string, string][] = [
+      [earners.find((q) => q.role === "section")!.id, earners.find((q) => q.role === "situation")!.id],
+      [earners.find((q) => q.role === "write")!.id, earners.find((q) => q.role === "words")!.id],
+      [earners.find((q) => q.role === "words")!.id, earners.find((q) => q.role === "test")!.id],
+    ];
+    for (const [a, b] of pairs) {
+      const s = withDone(a, b);
+      expect(questUnlocked(s, home, projectIdx)).toBe(true);
+      expect(isProjectOpen(s, home, home.quests[projectIdx])).toBe(true);
+      expect(projectRemaining(s, home)).toBe(0);
+    }
+  });
+
+  it("does not count another planet or extra Spotlight quests", () => {
+    const s = withDone("yesterday-1", "stories-book", "greet-1", "greet-2");
+    expect(questUnlocked(s, home, projectIdx)).toBe(false);
+    expect(questUnlocked(s, stories, stories.quests.findIndex((q) => q.role === "project"))).toBe(true);
+  });
+
+  it("keeps an already completed project open even with zero other lessons", () => {
+    const s = withDone("u2-project");
+    expect(planetEarnCount(s, home)).toBe(0);
+    expect(questUnlocked(s, home, projectIdx)).toBe(true);
+  });
+
+  it("does not let Volt suggest a locked project", () => {
+    const fresh = suggestZone(defaultState());
+    expect(fresh?.reason).not.toBe("project");
+    const one = withDone(earners[0].id);
+    expect(suggestZone(one)?.reason).not.toBe("project");
+  });
+
+  it("lets Volt suggest an earned unfinished project, but not a finished one", () => {
+    const open = withDone(earners[0].id, earners[1].id);
+    const tip = suggestZone(open);
+    expect(tip?.reason).toBe("project");
+    expect(tip?.zone.id).toBe("unit2");
+    const done = withDone(earners[0].id, earners[1].id, "u2-project");
+    const after = suggestZone(done);
+    expect(!(after?.reason === "project" && after.zone.id === "unit2")).toBe(true);
   });
 });
 
@@ -135,13 +218,13 @@ describe("applyQuestFinish", () => {
     const prev = defaultState();
     const { state } = applyQuestFinish(
       prev,
-      payload({ completed: false, perfect: true, questId: "greet-3" }),
+      payload({ completed: false, perfect: true, questId: "u1-test" }),
       5_000,
       "2026-11-18",
       "2026-11-17",
     );
     expect(state.cards["animals-cat"].seen).toBe(1);
-    expect(state.quests["greet-3"]).toBeUndefined();
+    expect(state.quests["u1-test"]).toBeUndefined();
     expect(state.perfects).toBe(0);
     expect(state.bossesDown).toBe(0);
     expect(state.streak).toEqual({ count: 1, lastDay: "2026-11-18" });
@@ -151,12 +234,12 @@ describe("applyQuestFinish", () => {
     const prev = defaultState();
     const { state, effects } = applyQuestFinish(
       prev,
-      payload({ questId: "greet-3", stats: { ...payload().stats, correct: 6, wrong: 0, xpEarned: 200 }, perfect: true }),
+      payload({ questId: "u1-test", stats: { ...payload().stats, correct: 6, wrong: 0, xpEarned: 200 }, perfect: true }),
       5_000,
       "2026-11-18",
       "2026-11-17",
     );
-    expect(state.quests["greet-3"]).toEqual({ stars: 3, done: 1 });
+    expect(state.quests["u1-test"]).toEqual({ stars: 3, done: 1 });
     expect(state.perfects).toBe(1);
     expect(state.bossesDown).toBe(1);
     expect(state.achievements).toContain("first");
@@ -199,7 +282,7 @@ describe("situation quests", () => {
     const state = { ...defaultState(), xp: 400 };
     for (const id of ["cafe", "shop", "doctor", "time", "weather", "home", "town", "school", "compare", "markers", "duel", "plans", "diddoes", "ask", "talk", "phone", "mono", "read", "write", "book"] as const) {
       const sit = SITUATION_BY_ID[id];
-      const zone = ZONES.find((z) => z.id === sit.zone)!;
+      const zone = ALL_ZONES.find((z) => z.id === sit.zone)!;
       const quest = zone.quests.find((q) => q.situation === id)!;
       const steps = buildQuestRun(zone, quest, state);
       expect(steps.some((s) => s.kind === "gap" && sit.gapIds.includes(s.task.id))).toBe(true);
@@ -208,60 +291,47 @@ describe("situation quests", () => {
     }
   });
 
-  it("unlocks a situation quest as soon as the planet is open", () => {
-    const food = ZONES.find((z) => z.id === "food")!;
-    const cafeIdx = food.quests.findIndex((q) => q.situation === "cafe");
-    const bossIdx = food.quests.findIndex((q) => q.kind === "boss");
-    const locked = { ...defaultState(), xp: 0 };
-    expect(questUnlocked(locked, food, cafeIdx)).toBe(false);
-    const open = { ...defaultState(), xp: 200 };
-    expect(questUnlocked(open, food, cafeIdx)).toBe(true);
-    expect(questUnlocked(open, food, bossIdx)).toBe(false);
+  it("does not leak a planet's situation bank into an ordinary section lesson", () => {
+    const unit1 = ZONES.find((z) => z.id === "unit1")!;
+    const season = unit1.quests.find((q) => q.id === "u1-season")!;
+    const weather = SITUATION_BY_ID.weather;
+    const steps = buildQuestRun(unit1, season, defaultState());
+    const gap = steps.find((s) => s.kind === "gap");
+    const build = steps.find((s) => s.kind === "build");
+    expect(gap?.kind === "gap" && weather.gapIds.includes(gap.task.id)).toBe(false);
+    expect(build?.kind === "build" && weather.sentenceIds.includes(build.sentence.id)).toBe(false);
   });
 
-  it("unlocks the weather lesson on greet at level 1", () => {
-    const greet = ZONES.find((z) => z.id === "greet")!;
-    const weatherIdx = greet.quests.findIndex((q) => q.situation === "weather");
-    const bossIdx = greet.quests.findIndex((q) => q.kind === "boss");
-    expect(questUnlocked(defaultState(), greet, weatherIdx)).toBe(true);
-    expect(questUnlocked(defaultState(), greet, bossIdx)).toBe(false);
-    expect(weatherIdx).toBeGreaterThan(bossIdx);
+  it("lets a child open any quest on an open planet, including the unit test", () => {
+    const food = ZONES.find((z) => z.id === "unit6")!;
+    const cafeIdx = food.quests.findIndex((q) => q.situation === "cafe");
+    const testIdx = food.quests.findIndex((q) => q.role === "test");
+    expect(questUnlocked(defaultState(), food, cafeIdx)).toBe(true);
+    expect(questUnlocked(defaultState(), food, testIdx)).toBe(true);
   });
 
   it("injects a local dialogue into Давай поздороваемся without dropping cafe-style gap/build", () => {
-    const greet = ZONES.find((z) => z.id === "greet")!;
-    const quest = greet.quests.find((q) => q.situation === "talk")!;
-    const steps = buildQuestRun(greet, quest, defaultState());
+    const found = findQuest("greet-talk")!;
+    const steps = buildQuestRun(found.zone, found.quest, defaultState());
     expect(steps.some((s) => s.kind === "dialogue" && s.script.id === "talk-hello")).toBe(true);
     expect(steps.some((s) => s.kind === "gap")).toBe(true);
     expect(steps.some((s) => s.kind === "build")).toBe(true);
   });
 
-  it("unlocks Книжка Вольта on greet at level 1 and injects dual-pane reading", () => {
-    const greet = ZONES.find((z) => z.id === "greet")!;
-    const bookIdx = greet.quests.findIndex((q) => q.situation === "book");
-    const bossIdx = greet.quests.findIndex((q) => q.kind === "boss");
-    expect(bookIdx).toBeGreaterThan(bossIdx);
-    expect(questUnlocked(defaultState(), greet, bookIdx)).toBe(true);
-    expect(questUnlocked(defaultState(), greet, bossIdx)).toBe(false);
-    const quest = greet.quests[bookIdx]!;
-    const steps = buildQuestRun(greet, quest, defaultState());
+  it("injects dual-pane reading into Книжка Вольта on the home planet", () => {
+    const found = findQuest("greet-book")!;
+    expect(found.zone.id).toBe("unit2");
+    const steps = buildQuestRun(found.zone, found.quest, defaultState());
     const read = steps.find((s) => s.kind === "read");
     expect(read?.kind === "read" && read.passage.id).toBe("book-room");
     expect(read?.kind === "read" && (read.passage.sentences?.length ?? 0)).toBeGreaterThan(4);
     expect(read?.kind === "read" && read.passage.scene).toBe("room");
   });
 
-  it("unlocks Кто больше? on animals at planet level 2, not after the boss chain", () => {
-    const animals = ZONES.find((z) => z.id === "animals")!;
-    const compareIdx = animals.quests.findIndex((q) => q.situation === "compare");
-    const bossIdx = animals.quests.findIndex((q) => q.kind === "boss");
-    const locked = { ...defaultState(), xp: 0 };
-    expect(questUnlocked(locked, animals, compareIdx)).toBe(false);
-    const open = { ...defaultState(), xp: 80 };
-    expect(questUnlocked(open, animals, compareIdx)).toBe(true);
-    expect(questUnlocked(open, animals, bossIdx)).toBe(false);
-    expect(compareIdx).toBeGreaterThan(bossIdx);
+  it("keeps Кто больше? freely open on the city-and-country planet", () => {
+    const town = ZONES.find((z) => z.id === "unit3")!;
+    const compareIdx = town.quests.findIndex((q) => q.situation === "compare");
+    expect(questUnlocked(defaultState(), town, compareIdx)).toBe(true);
   });
 });
 
@@ -288,10 +358,12 @@ describe("daily chest", () => {
     expect(afterHeart!.lastChestDay).toBe("2026-11-30");
   });
 
-  it("counts 11 bosses, not extra situation quests", () => {
-    expect(ZONES).toHaveLength(11);
+  it("counts 7 unit tests, not extra Spotlight bosses", () => {
+    expect(ZONES).toHaveLength(7);
     const done = defaultState();
     done.quests = Object.fromEntries(ZONES.map((z) => [z.quests.find((q) => q.kind === "boss")!.id, { stars: 3, done: 1 }]));
-    expect(bossesDownCount(done)).toBe(11);
+    expect(bossesDownCount(done)).toBe(7);
+    done.quests["greet-3"] = { stars: 3, done: 1 };
+    expect(bossesDownCount(done)).toBe(7);
   });
 });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { migrateQuests } from "./map";
 import { defaultState, exportState, formatLocalDate, hydrateState, parseImportedState, todayStr, yesterdayStr } from "./storage";
 
 describe("local calendar dates", () => {
@@ -66,6 +67,40 @@ describe("import / hydrate", () => {
     expect(parseImportedState("{")).toBeNull();
     expect(parseImportedState(JSON.stringify({ v: 2 }))).toBeNull();
     expect(parseImportedState(JSON.stringify({ v: 1, profile: "nope" }))).toBeNull();
+  });
+
+  it("keeps XP, volts, cards and old quest ids, and copies aliased progress", () => {
+    const cards = { "greet-hello": { box: 3, due: 9, lapses: 0, seen: 4, correct: 4 } };
+    const quests = {
+      "greet-weather": { stars: 3, done: 2 },
+      "animals-compare": { stars: 2, done: 1 },
+      "greet-1": { stars: 1, done: 1 },
+      "old-write": { stars: 3, done: 1 },
+    };
+    const next = hydrateState({
+      v: 1,
+      xp: 240,
+      coins: 18,
+      boosts: { extraHearts: 2 },
+      cards,
+      quests,
+      profile: { name: "Лёва", avatar: 0 },
+    });
+    expect(next.xp).toBe(240);
+    expect(next.coins).toBe(18);
+    expect(next.boosts.extraHearts).toBe(2);
+    expect(next.cards["greet-hello"]).toEqual(cards["greet-hello"]);
+    expect(next.quests["greet-weather"]).toEqual({ stars: 3, done: 2 });
+    expect(next.quests["animals-compare"]).toEqual({ stars: 2, done: 1 });
+    expect(next.quests["greet-1"]).toEqual({ stars: 1, done: 1 });
+    const remapped = migrateQuests(quests, { "old-write": "u2-write" });
+    expect(remapped["old-write"]).toEqual({ stars: 3, done: 1 });
+    expect(remapped["u2-write"]).toEqual({ stars: 3, done: 1 });
+    const stacked = migrateQuests(
+      { "old-write": { stars: 2, done: 1 }, "u2-write": { stars: 3, done: 2 } },
+      { "old-write": "u2-write" },
+    );
+    expect(stacked["u2-write"]).toEqual({ stars: 3, done: 3 });
   });
 
   it("round-trips an export including boosts", () => {

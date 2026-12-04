@@ -1,4 +1,8 @@
 export type TopicId = "greet" | "animals" | "food" | "colors" | "family" | "actions" | "jobs" | "yesterday" | "stories" | "memories" | "trips";
+export type ZoneId = string;
+export type ZoneTrack = "main" | "extra";
+export type ExtraGroup = "spotlight" | "shishkina" | "grades";
+export type QuestRole = "section" | "situation" | "write" | "words" | "test" | "project";
 
 export type Grade = 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export type Skin = "quest" | "efir";
@@ -27,9 +31,11 @@ export interface Word {
 
 export interface QuestDef {
   id: string;
-  zone: TopicId;
+  zone: ZoneId;
   title: string;
   kind: "lesson" | "boss";
+  role?: QuestRole;
+  section?: string;
   steps: number;
   situation?: SituationId;
   dialogueId?: string;
@@ -39,16 +45,21 @@ export interface QuestDef {
   wordIds?: string[];
   sentenceIds?: string[];
   gapIds?: string[];
+  topics?: TopicId[];
 }
 
 export interface Zone {
-  id: TopicId;
+  id: ZoneId;
   title: string;
   subtitle: string;
   reqLevel: number;
   hue: string;
   hue2: string;
   ring: boolean;
+  track?: ZoneTrack;
+  extraGroup?: ExtraGroup;
+  unit?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  topics?: TopicId[];
   quests: QuestDef[];
 }
 

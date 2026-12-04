@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { canDoClosed, canDosForGrade } from "../curriculum";
-import { ACHIEVEMENTS, SENTENCES, TIME_MAP, WORDS, ZONES } from "../game/content";
+import { ACHIEVEMENTS, SENTENCES, TIME_MAP, WORDS } from "../game/content";
+import { MAIN_ZONES } from "../game/map";
 import { bossesDownCount, DAILY_CHEST_COINS, EXTRA_HEART_COST, levelInfo, masteredCount, questDoneCount, starsCount } from "../game/engine";
 import { speak } from "../game/speech";
 import type { GameState } from "../game/types";
@@ -34,7 +35,7 @@ export default function ProgressTab({ state, chestReady, onClaimChest, onBuyHear
         <h3 className="font-display text-lg text-pinky neon-pink uppercase">Квесты и боссы</h3>
         <div className="grid grid-cols-2 gap-4 mt-4">
           <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-goldy">{quests}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Квестов пройдено</div></div>
-          <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-pinky">{bosses}/{ZONES.length}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Боссов побеждено</div></div>
+          <div className="bg-panel border-2 border-edge rounded-xl p-4"><div className="font-display text-2xl text-pinky">{bosses}/{MAIN_ZONES.length}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40 mt-1">Проверок юнитов</div></div>
         </div>
       </div>
       <div className="bg-deep/90 border-2 border-limey/40 rounded-3xl p-6">

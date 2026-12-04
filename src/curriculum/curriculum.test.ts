@@ -74,8 +74,8 @@ describe("skill content", () => {
     expect(talk.turns.length).toBeGreaterThanOrEqual(4);
     expect(phone.turns.some((t) => t.en.toLowerCase().includes("speak to") || t.choices?.some((c) => c.en.toLowerCase().includes("it's") || c.en.toLowerCase().includes("it is") || c.en.toLowerCase().includes("hello, it's")))).toBe(true);
     expect(MONOLOGUES[0].tiles).toHaveLength(4);
-    const grade4Reads = READINGS.filter((r) => ["read-zoo", "read-letter", "read-weather", "book-room", "book-park"].includes(r.id));
-    expect(grade4Reads).toHaveLength(5);
+    const grade4Reads = READINGS.filter((r) => ["read-zoo", "read-letter", "read-weather", "book-room", "book-park", "project-fairyland", "project-fairytale", "project-mfm"].includes(r.id));
+    expect(grade4Reads).toHaveLength(8);
     const readingIds = READINGS.map((r) => r.id);
     expect(new Set(readingIds).size).toBe(readingIds.length);
     for (const r of grade4Reads) {
@@ -94,8 +94,8 @@ describe("skill content", () => {
 });
 
 describe("efir missions", () => {
-  it("builds a one-quest zone without adding a 12th planet", () => {
-    expect(ZONES).toHaveLength(11);
+  it("builds a one-quest zone without adding an eighth textbook planet", () => {
+    expect(ZONES).toHaveLength(7);
     const show = EFIR_MISSIONS.find((m) => m.id === "efir-show")!;
     const zone = zoneForMission(show);
     expect(zone.quests).toHaveLength(1);
