@@ -57,12 +57,22 @@ export function suggestReviewZones(state: GameState, now = Date.now()): { zone: 
     .sort((a, b) => b.due - a.due);
 }
 
-export function suggestZone(state: GameState, now = Date.now()): { zone: Zone; reason: "review" | "new" | "continue" } | null {
+export function suggestZone(state: GameState, now = Date.now()): { zone: Zone; reason: "review" | "new" | "continue" | "project" } | null {
   const due = suggestReviewZones(state, now)[0];
   if (due) return { zone: due.zone, reason: "review" };
+  const prize = MAIN_ZONES.find((z) => {
+    const project = z.quests.find((q) => q.role === "project");
+    if (!project) return false;
+    if ((state.quests[project.id]?.done ?? 0) > 0) return false;
+    return isProjectOpen(state, z, project);
+  });
+  if (prize) return { zone: prize, reason: "project" };
   const fresh = MAIN_ZONES.find((z) => zoneQuestDone(state, z) === 0);
   if (fresh) return { zone: fresh, reason: "new" };
-  const partial = MAIN_ZONES.find((z) => zoneQuestDone(state, z) < z.quests.length);
+  const partial = MAIN_ZONES.find((z) => {
+    const openLeft = z.quests.some((q, i) => (state.quests[q.id]?.done ?? 0) === 0 && questUnlocked(state, z, i));
+    return openLeft;
+  });
   if (partial) return { zone: partial, reason: "continue" };
   return null;
 }
@@ -88,8 +98,41 @@ export function levelInfo(xp: number): { level: number; into: number; need: numb
 
 export const zoneUnlocked = (_zone: Zone, _level?: number) => true;
 
-export function questUnlocked(_state: GameState, _zone: Zone, _idx: number): boolean {
-  return true;
+/** How many planet activities (not the project itself) unlock the project. */
+export const PROJECT_UNLOCK_NEED = 2;
+
+const PROJECT_EARN_ROLES = new Set(["section", "situation", "write", "words", "test"]);
+
+export function planetEarnCount(state: GameState, zone: Zone): number {
+  return zone.quests.filter((q) => q.role && PROJECT_EARN_ROLES.has(q.role) && (state.quests[q.id]?.done ?? 0) > 0).length;
+}
+
+export function projectRemaining(state: GameState, zone: Zone): number {
+  return Math.max(0, PROJECT_UNLOCK_NEED - planetEarnCount(state, zone));
+}
+
+function ruLessonsLeft(n: number): string {
+  const n10 = n % 10;
+  const n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return `${n} урок`;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return `${n} урока`;
+  return `${n} уроков`;
+}
+
+export function projectUnlockHint(remaining: number): string {
+  return `Пройди ещё ${ruLessonsLeft(remaining)} на этой планете, чтобы открыть проект`;
+}
+
+export function isProjectOpen(state: GameState, zone: Zone, quest: QuestDef): boolean {
+  if (quest.role !== "project") return true;
+  if ((state.quests[quest.id]?.done ?? 0) > 0) return true;
+  return planetEarnCount(state, zone) >= PROJECT_UNLOCK_NEED;
+}
+
+export function questUnlocked(state: GameState, zone: Zone, idx: number): boolean {
+  const quest = zone.quests[idx];
+  if (!quest) return false;
+  return isProjectOpen(state, zone, quest);
 }
 
 export function questDoneCount(state: GameState): number { return Object.values(state.quests).filter((q) => q.done > 0).length; }

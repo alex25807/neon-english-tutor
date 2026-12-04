@@ -13,8 +13,14 @@ import {
   EXTRA_HEART_COST,
   questStartHearts,
   questUnlocked,
+  isProjectOpen,
   levelInfo,
   matchStepResults,
+  planetEarnCount,
+  projectRemaining,
+  projectUnlockHint,
+  PROJECT_UNLOCK_NEED,
+  suggestZone,
   updCard,
   xpNeed,
   xpToReachLevel,
@@ -93,10 +99,88 @@ describe("start level XP", () => {
     for (const zone of [...MAIN_ZONES, ...EXTRA_ZONES]) {
       expect(zoneUnlocked(zone, 1)).toBe(true);
       expect(questUnlocked(defaultState(), zone, 0)).toBe(true);
-      if (zone.quests.length > 1) expect(questUnlocked(defaultState(), zone, zone.quests.length - 1)).toBe(true);
+      const last = zone.quests.length - 1;
+      if (last < 1) continue;
+      const lastQuest = zone.quests[last];
+      if (lastQuest.role === "project") expect(questUnlocked(defaultState(), zone, last)).toBe(false);
+      else expect(questUnlocked(defaultState(), zone, last)).toBe(true);
     }
     expect(levelInfo(xpToReachLevel(2)).level).toBe(2);
     expect(levelInfo(xpToReachLevel(3)).level).toBe(3);
+  });
+});
+
+describe("earned projects", () => {
+  const home = MAIN_ZONES.find((z) => z.id === "unit2")!;
+  const stories = MAIN_ZONES.find((z) => z.id === "unit4")!;
+  const projectIdx = home.quests.findIndex((q) => q.role === "project");
+  const earners = home.quests.filter((q) => q.role && q.role !== "project");
+
+  const withDone = (...ids: string[]) => {
+    const s = defaultState();
+    s.quests = Object.fromEntries(ids.map((id) => [id, { stars: 2, done: 1 }]));
+    return s;
+  };
+
+  it("needs two planet activities and uses kid-friendly remaining copy", () => {
+    expect(PROJECT_UNLOCK_NEED).toBe(2);
+    expect(projectUnlockHint(2)).toBe("Пройди ещё 2 урока на этой планете, чтобы открыть проект");
+    expect(projectUnlockHint(1)).toBe("Пройди ещё 1 урок на этой планете, чтобы открыть проект");
+    expect(questUnlocked(defaultState(), home, projectIdx)).toBe(false);
+    expect(projectRemaining(defaultState(), home)).toBe(2);
+    expect(questUnlocked(defaultState(), home, 0)).toBe(true);
+    expect(questUnlocked(defaultState(), home, home.quests.findIndex((q) => q.role === "test"))).toBe(true);
+    expect(questUnlocked(defaultState(), home, home.quests.findIndex((q) => q.role === "situation"))).toBe(true);
+  });
+
+  it("stays locked after one lesson on that planet", () => {
+    const s = withDone(earners[0].id);
+    expect(planetEarnCount(s, home)).toBe(1);
+    expect(questUnlocked(s, home, projectIdx)).toBe(false);
+    expect(projectRemaining(s, home)).toBe(1);
+  });
+
+  it("unlocks after two section/situation/write/words/test completions on that planet", () => {
+    const pairs: [string, string][] = [
+      [earners.find((q) => q.role === "section")!.id, earners.find((q) => q.role === "situation")!.id],
+      [earners.find((q) => q.role === "write")!.id, earners.find((q) => q.role === "words")!.id],
+      [earners.find((q) => q.role === "words")!.id, earners.find((q) => q.role === "test")!.id],
+    ];
+    for (const [a, b] of pairs) {
+      const s = withDone(a, b);
+      expect(questUnlocked(s, home, projectIdx)).toBe(true);
+      expect(isProjectOpen(s, home, home.quests[projectIdx])).toBe(true);
+      expect(projectRemaining(s, home)).toBe(0);
+    }
+  });
+
+  it("does not count another planet or extra Spotlight quests", () => {
+    const s = withDone("yesterday-1", "stories-book", "greet-1", "greet-2");
+    expect(questUnlocked(s, home, projectIdx)).toBe(false);
+    expect(questUnlocked(s, stories, stories.quests.findIndex((q) => q.role === "project"))).toBe(true);
+  });
+
+  it("keeps an already completed project open even with zero other lessons", () => {
+    const s = withDone("u2-project");
+    expect(planetEarnCount(s, home)).toBe(0);
+    expect(questUnlocked(s, home, projectIdx)).toBe(true);
+  });
+
+  it("does not let Volt suggest a locked project", () => {
+    const fresh = suggestZone(defaultState());
+    expect(fresh?.reason).not.toBe("project");
+    const one = withDone(earners[0].id);
+    expect(suggestZone(one)?.reason).not.toBe("project");
+  });
+
+  it("lets Volt suggest an earned unfinished project, but not a finished one", () => {
+    const open = withDone(earners[0].id, earners[1].id);
+    const tip = suggestZone(open);
+    expect(tip?.reason).toBe("project");
+    expect(tip?.zone.id).toBe("unit2");
+    const done = withDone(earners[0].id, earners[1].id, "u2-project");
+    const after = suggestZone(done);
+    expect(!(after?.reason === "project" && after.zone.id === "unit2")).toBe(true);
   });
 });
 

@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import { ZONES } from "../game/content";
-import { dueWords, DAILY_CHEST_COINS, questDoneCount, suggestZone, zoneDueCount, zoneQuestDone } from "../game/engine";
+import { dueWords, DAILY_CHEST_COINS, projectRemaining, projectUnlockHint, questDoneCount, questUnlocked, suggestZone, zoneDueCount, zoneQuestDone } from "../game/engine";
 import { QUEST_ROLE_LABEL } from "../game/map";
 import type { GameState, QuestDef, QuestRole, Zone } from "../game/types";
-import { IconCheck, IconChest, IconFlame, IconPlay, IconPortal, IconRocket, IconStar, IconTrophy, Planet, VoltRobot } from "./icons";
+import { IconCheck, IconChest, IconFlame, IconLock, IconPlay, IconPortal, IconRocket, IconStar, IconTrophy, Planet, VoltRobot } from "./icons";
 
 export default function QuestMap({
   state,
   chestReady,
   onClaimChest,
   onStart,
+  onLocked,
   onReview,
   onExtra,
 }: {
@@ -17,6 +18,7 @@ export default function QuestMap({
   chestReady: boolean;
   onClaimChest: () => void;
   onStart: (zone: Zone, quest: QuestDef) => void;
+  onLocked: (hint: string) => void;
   onReview: () => void;
   onExtra: () => void;
 }) {
@@ -88,20 +90,24 @@ export default function QuestMap({
                   const qDone = state.quests[quest.id]?.done ?? 0;
                   const stars = state.quests[quest.id]?.stars ?? 0;
                   const role = quest.role;
+                  const open = questUnlocked(state, zone, qi);
+                  const left = !open && role === "project" ? projectRemaining(state, zone) : 0;
+                  const hint = left > 0 ? projectUnlockHint(left) : "";
                   const showSection = quest.section && zone.quests[qi - 1]?.section !== quest.section;
                   return (
                     <div key={quest.id}>
                       {showSection && <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/35 px-1 pb-1">{quest.section}</div>}
                       <button
-                        onClick={() => onStart(zone, quest)}
-                        className={`btn-arcade w-full rounded-xl border-2 px-4 py-3 flex items-center gap-3 text-left transition-colors ${questClass(role, quest.kind)}`}
+                        type="button"
+                        onClick={() => { if (!open) { onLocked(hint); return; } onStart(zone, quest); }}
+                        className={`btn-arcade w-full rounded-xl border-2 px-4 py-3 flex items-center gap-3 text-left transition-colors ${open ? questClass(role, quest.kind) : "border-goldy/30 bg-panel/50 text-white/55 hover:bg-panel2"}`}
                       >
-                        <span className={`w-9 h-9 rounded-lg border-2 flex items-center justify-center font-display text-xs shrink-0 ${quest.kind === "boss" ? "border-pinky text-pinky" : "border-neon text-neon"}`}>{qi + 1}</span>
+                        <span className={`w-9 h-9 rounded-lg border-2 flex items-center justify-center font-display text-xs shrink-0 ${!open ? "border-goldy/40 text-goldy/70" : quest.kind === "boss" ? "border-pinky text-pinky" : "border-neon text-neon"}`}>{qi + 1}</span>
                         <div className="flex-1 min-w-0">
                           <div className="font-extrabold text-sm truncate">{questTitle(quest, state.grade)}</div>
-                          <div className="text-[10px] font-bold text-white/45 uppercase tracking-wider">{questMeta(quest, qDone, stars)}</div>
+                          <div className={`text-[10px] font-bold ${!open ? "text-goldy/80 leading-snug" : "text-white/45 uppercase tracking-wider"}`}>{questMeta(quest, qDone, stars, hint)}</div>
                         </div>
-                        {qDone > 0 ? <IconCheck className="w-5 h-5 text-limey shrink-0" /> : <IconRocket className="w-5 h-5 text-neon shrink-0" />}
+                        {qDone > 0 ? <IconCheck className="w-5 h-5 text-limey shrink-0" /> : !open ? <IconLock className="w-5 h-5 text-goldy/80 shrink-0" /> : <IconRocket className="w-5 h-5 text-neon shrink-0" />}
                       </button>
                     </div>
                   );
@@ -127,10 +133,12 @@ function voltTip(tip: ReturnType<typeof suggestZone>, academy: boolean): string 
   if (academy) {
     if (!tip) return "Семь юнитов учебника открыты. Экстра — в уголке внизу.";
     if (tip.reason === "review") return `Совет, не приказ: освежи «${tip.zone.title}» — слова просят повтора.`;
+    if (tip.reason === "project") return `На «${tip.zone.title}» открылся проект. Можно и другой юнит.`;
     return "Тот же квест, спокойнее тон: выбирай любой юнит Enjoy English 4.";
   }
   if (!tip) return "Все семь планет открыты. Выбирай любой юнит — как на уроке.";
   if (tip.reason === "review") return `Я бы повторил «${tip.zone.title}» — там слова забываются. Но можно выбрать другую планету.`;
+  if (tip.reason === "project") return `На «${tip.zone.title}» открылся проект — это награда. Можно и другую планету.`;
   if (tip.reason === "new") return `Можно начать с любой планеты. Например, с «${tip.zone.title}» — туда ещё не заходили.`;
   return `Можно продолжить «${tip.zone.title}» — или прыгнуть на другую планету.`;
 }
@@ -140,9 +148,10 @@ function questTitle(quest: QuestDef, grade: number): string {
   return quest.title;
 }
 
-function questMeta(quest: QuestDef, qDone: number, stars: number): string {
+function questMeta(quest: QuestDef, qDone: number, stars: number, lockedHint = ""): string {
   const role = quest.role ? QUEST_ROLE_LABEL[quest.role] : quest.situation ? "Ситуация" : quest.kind === "boss" ? "Проверь себя" : "Урок";
   if (qDone > 0) return `${role} • ${stars}/3 ★`;
+  if (lockedHint) return lockedHint;
   if (quest.role === "project") return `${role} • награда юнита`;
   if (quest.role === "words") return `${role} • что забывается`;
   return `${role} • ${quest.steps} заданий`;
