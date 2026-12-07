@@ -1,5 +1,5 @@
 import { parseGrade, skinForGrade } from "../curriculum";
-import { migrateQuests } from "./map";
+import { MAIN_ZONES, migrateQuests } from "./map";
 import type { GameState, Skin } from "./types";
 
 const KEY = "neon-english-tutor-v1";
@@ -27,6 +27,8 @@ export function defaultState(): GameState {
     skin: "quest",
     canDo: {},
     createdAt: Date.now(),
+    projectGranted: {},
+    projectGate: "write",
   };
 }
 
@@ -37,6 +39,7 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
   const canDo = parsed.canDo && typeof parsed.canDo === "object" && !Array.isArray(parsed.canDo)
     ? Object.fromEntries(Object.entries(parsed.canDo).filter(([, n]) => typeof n === "number"))
     : base.canDo;
+  const quests = migrateQuests(parsed.quests ?? base.quests);
   return {
     ...base,
     ...parsed,
@@ -45,14 +48,45 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     boosts: { ...base.boosts, ...(parsed.boosts ?? {}) },
     lastChestDay: typeof parsed.lastChestDay === "string" ? parsed.lastChestDay : base.lastChestDay,
     cards: parsed.cards ?? base.cards,
-    quests: migrateQuests(parsed.quests ?? base.quests),
+    quests,
     mistakes: parsed.mistakes ?? base.mistakes,
     chat: Array.isArray(parsed.chat) ? parsed.chat : base.chat,
     achievements: Array.isArray(parsed.achievements) ? parsed.achievements : base.achievements,
     grade,
     skin,
     canDo,
+    ...migrateProjectGrants(quests, parsed),
   };
+}
+
+function asGrantedMap(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).filter(([, v]) => v === true).map(([k]) => [k, true as const]),
+  );
+}
+
+/**
+ * One-shot: old saves that already met «2 урока» keep those projects open.
+ * New saves (`projectGate: "write"`) are not re-granted from activity counts.
+ */
+export function migrateProjectGrants(
+  quests: Record<string, { stars: number; done: number }>,
+  raw: { projectGranted?: unknown; projectGate?: unknown },
+): { projectGranted: Record<string, boolean>; projectGate: "write" } {
+  const granted = asGrantedMap(raw.projectGranted);
+  if (raw.projectGate === "write") {
+    return { projectGranted: granted, projectGate: "write" };
+  }
+  const next = { ...granted };
+  for (const zone of MAIN_ZONES) {
+    const project = zone.quests.find((q) => q.role === "project");
+    if (!project || next[zone.id]) continue;
+    if ((quests[project.id]?.done ?? 0) > 0) continue;
+    const earned = zone.quests.filter((q) => q.role && q.role !== "project" && (quests[q.id]?.done ?? 0) > 0).length;
+    if (earned >= 2) next[zone.id] = true;
+  }
+  return { projectGranted: next, projectGate: "write" };
 }
 
 export function loadState(): GameState {

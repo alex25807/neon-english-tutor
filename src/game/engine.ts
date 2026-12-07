@@ -98,35 +98,41 @@ export function levelInfo(xp: number): { level: number; into: number; need: numb
 
 export const zoneUnlocked = (_zone: Zone, _level?: number) => true;
 
-/** How many planet activities (not the project itself) unlock the project. */
-export const PROJECT_UNLOCK_NEED = 2;
+/**
+ * Old map rule: any two planet activities opened the project.
+ * Kept only to grandfather saves that already unlocked that way.
+ */
+export const OLD_PROJECT_UNLOCK_NEED = 2;
 
 const PROJECT_EARN_ROLES = new Set(["section", "situation", "write", "words", "test"]);
+
+export function planetWriteQuest(zone: Zone): QuestDef | undefined {
+  return zone.quests.find((q) => q.role === "write");
+}
 
 export function planetEarnCount(state: GameState, zone: Zone): number {
   return zone.quests.filter((q) => q.role && PROJECT_EARN_ROLES.has(q.role) && (state.quests[q.id]?.done ?? 0) > 0).length;
 }
 
-export function projectRemaining(state: GameState, zone: Zone): number {
-  return Math.max(0, PROJECT_UNLOCK_NEED - planetEarnCount(state, zone));
+export function isPlanetWriteDone(state: GameState, zone: Zone): boolean {
+  const write = planetWriteQuest(zone);
+  if (!write) return true;
+  return (state.quests[write.id]?.done ?? 0) > 0;
 }
 
-function ruLessonsLeft(n: number): string {
-  const n10 = n % 10;
-  const n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return `${n} урок`;
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return `${n} урока`;
-  return `${n} уроков`;
-}
-
-export function projectUnlockHint(remaining: number): string {
-  return `Пройди ещё ${ruLessonsLeft(remaining)} на этой планете, чтобы открыть проект`;
+export function projectUnlockHint(state: GameState, zone: Zone): string {
+  const write = planetWriteQuest(zone);
+  if (!write) return "Проект ещё закрыт";
+  if ((state.quests[write.id]?.done ?? 0) > 0) return "Письмо уже пройдено — можно в проект";
+  return `Сначала пройди «${write.title}»`;
 }
 
 export function isProjectOpen(state: GameState, zone: Zone, quest: QuestDef): boolean {
   if (quest.role !== "project") return true;
   if ((state.quests[quest.id]?.done ?? 0) > 0) return true;
-  return planetEarnCount(state, zone) >= PROJECT_UNLOCK_NEED;
+  if (state.projectGranted?.[zone.id]) return true;
+  if (!planetWriteQuest(zone)) return true;
+  return isPlanetWriteDone(state, zone);
 }
 
 export function questUnlocked(state: GameState, zone: Zone, idx: number): boolean {

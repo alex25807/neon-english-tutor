@@ -12,7 +12,7 @@ import { Confetti, Modal, NeonButton, ToastHost } from "./components/ui";
 import EfirBoard from "./components/EfirBoard";
 import { skinForGrade } from "./curriculum";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
-import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, projectRemaining, projectUnlockHint, xpToReachLevel } from "./game/engine";
+import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
 import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
@@ -129,7 +129,11 @@ export default function App() {
   const goTab = (t: HubView) => { setTab(t); writeHash(t); };
   const startQuest = (zone: Zone, quest: QuestDef | null) => {
     if (quest && !isProjectOpen(state, zone, quest)) {
-      pushToast({ title: "Проект ещё закрыт", desc: projectUnlockHint(projectRemaining(state, zone)), tone: "cyan" });
+      const write = planetWriteQuest(zone);
+      pushToast({ title: "Сначала письмо дома", desc: projectUnlockHint(state, zone), tone: "cyan" });
+      if (write && write.id !== quest.id) {
+        startQuest(zone, write);
+      }
       return;
     }
     stopSpeaking();
@@ -212,7 +216,7 @@ export default function App() {
           <main className="relative z-10">
             {tab === "map" && (state.skin === "efir"
               ? <EfirBoard state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />
-              : <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onLocked={(hint) => pushToast({ title: "Проект ещё закрыт", desc: hint, tone: "cyan" })} onReview={() => startQuest(ZONES[0], null)} onExtra={() => goTab("extra")} />)}
+              : <QuestMap state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} onLocked={(zone: Zone) => startQuest(zone, zone.quests.find((q) => q.role === "project") ?? zone.quests[0])} onReview={() => startQuest(ZONES[0], null)} onExtra={() => goTab("extra")} />)}
             {tab === "extra" && <ExtraMap state={state} onBack={() => goTab("map")} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />}
             {tab === "chat" && <ChatPanel state={state} onAppend={(msgs: ChatMsg[]) => setState((s: GameState) => ({ ...s, chat: [...s.chat, ...msgs].slice(-120) }))} onToast={pushToast} onSpeakSuccess={speakSuccess} />}
             {tab === "progress" && <ProgressTab state={state} chestReady={chestReady} onClaimChest={claimChest} onBuyHeart={buyHeart} />}
