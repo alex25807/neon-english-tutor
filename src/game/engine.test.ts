@@ -188,17 +188,28 @@ describe("earned projects", () => {
 describe("matchStepResults", () => {
   const pairs = [word("a", "cat", "кот"), word("b", "dog", "собака"), word("c", "fox", "лиса")];
 
-  it("marks every pair once", () => {
+  it("marks missed words for review without failing a recovered board", () => {
     const result = matchStepResults(pairs, ["b"]);
     expect(result.wordResults).toEqual({ a: true, b: false, c: true });
     expect(result.wrongWords.map((w) => w.id)).toEqual(["b"]);
-    expect(result.allCorrect).toBe(false);
+    expect(result.allCorrect).toBe(true);
   });
 
   it("treats a clean match as a single success for all words", () => {
     const result = matchStepResults(pairs, []);
     expect(result.allCorrect).toBe(true);
+    expect(result.wrongWords).toEqual([]);
     expect(Object.values(result.wordResults).every(Boolean)).toBe(true);
+  });
+
+  it("credits miss → fix → all pairs matched as a passed step with no heart cost", () => {
+    const errors = new Set<string>();
+    errors.add("a");
+    errors.add("b");
+    const result = matchStepResults(pairs, errors);
+    expect(result.allCorrect).toBe(true);
+    expect(result.wordResults).toEqual({ a: false, b: false, c: true });
+    expect(result.wrongWords.map((w) => w.id)).toEqual(["a", "b"]);
   });
 });
 

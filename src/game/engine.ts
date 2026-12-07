@@ -354,6 +354,14 @@ export function checkAchievements(state: GameState): string[] {
   return fresh;
 }
 
+/**
+ * Matcher only reports once every pair is on the board. `errorIds` are words the
+ * child mixed up *along the way* — they still go to review/SRS, but a recovered
+ * board is a passed step: no late «Ошибка!» and no heart after they already fixed it.
+ *
+ * Instant miss feedback (shake, combo break) stays in the UI; that is the honest
+ * cost of a mix-up. A late heart after a complete board feels like the game lied.
+ */
 export function matchStepResults(pairs: Word[], errorIds: Iterable<string>): {
   wordResults: Record<string, boolean>;
   wrongWords: Word[];
@@ -367,7 +375,7 @@ export function matchStepResults(pairs: Word[], errorIds: Iterable<string>): {
     wordResults[w.id] = ok;
     if (!ok) wrongWords.push(w);
   }
-  return { wordResults, wrongWords, allCorrect: wrongWords.length === 0 };
+  return { wordResults, wrongWords, allCorrect: true };
 }
 
 export const EXTRA_HEART_COST = 25;
