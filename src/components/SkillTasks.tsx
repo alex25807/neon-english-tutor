@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { speechMatches, speak, startListening, sttHelp, sttSupported, type SpeakSource } from "../game/speech";
 import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
+import { isFreeWriteSlot, scoreWriteTask, type WriteTaskScore } from "../game/write";
 import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
 import LessonScene from "./LessonScene";
 import { NeonButton } from "./ui";
@@ -242,48 +243,76 @@ export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPa
 
 export function WriteTaskView({ task, onDone }: { task: WriteTask; onDone: (ok: boolean, info: string) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [report, setReport] = useState<WriteTaskScore | null>(null);
   const ready = task.slots.every((s) => (values[s.id] ?? "").trim().length > 0);
+  const hasFree = task.slots.some(isFreeWriteSlot);
   const preview = useMemo(() => task.slots.map((s) => values[s.id] ?? "…").join(" "), [task.slots, values]);
+  const setSlot = (id: string, value: string) => {
+    setValues((v) => ({ ...v, [id]: value }));
+    setReport(null);
+  };
 
   return (
     <div className="anim-slide-up">
       <span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">{task.title}</span>
       <p className="text-white/70 font-bold text-sm mt-2">{task.prompt}</p>
+      {hasFree && <p className="text-white/50 font-bold text-xs mt-1">Поля «напиши сам» набери с клавиатуры. Заглавные буквы, запятые и точки не важны.</p>}
       <div className="space-y-3 mt-4">
-        {task.slots.map((slot) => (
-          <label key={slot.id} className="block">
-            <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40">{slot.label}</div>
-            {slot.options ? (
-              <div className="grid gap-2 mt-1">
-                {slot.options.map((opt) => (
-                  <button
-                    key={opt}
-                    onClick={() => setValues((v) => ({ ...v, [slot.id]: opt }))}
-                    className={`btn-arcade rounded-xl border-2 px-3 py-2 text-left font-extrabold text-sm ${values[slot.id] === opt ? "border-neon bg-panel2 text-neon" : "border-edge bg-panel text-white hover:border-neon/60"}`}
-                  >
-                    {opt}
-                  </button>
-                ))}
+        {task.slots.map((slot) => {
+          const hint = report?.slots.find((s) => s.id === slot.id);
+          const free = isFreeWriteSlot(slot);
+          const bad = Boolean(hint && !hint.ok);
+          return (
+            <label key={slot.id} className="block">
+              <div className="flex items-center gap-2">
+                <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/40">{slot.label}</div>
+                {free && <span className="text-[9px] font-extrabold uppercase tracking-widest text-neon">напиши сам</span>}
               </div>
-            ) : (
-              <input
-                value={values[slot.id] ?? ""}
-                onChange={(e) => setValues((v) => ({ ...v, [slot.id]: e.target.value }))}
-                className="mt-1 w-full bg-panel border-2 border-edge rounded-xl px-3 py-2 font-extrabold text-white outline-none focus:border-neon"
-              />
-            )}
-          </label>
-        ))}
+              {slot.options?.length ? (
+                <div className="grid gap-2 mt-1">
+                  {slot.options.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setSlot(slot.id, opt)}
+                      className={`btn-arcade rounded-xl border-2 px-3 py-2 text-left font-extrabold text-sm ${values[slot.id] === opt ? "border-neon bg-panel2 text-neon" : "border-edge bg-panel text-white hover:border-neon/60"}`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <input
+                  value={values[slot.id] ?? ""}
+                  onChange={(e) => setSlot(slot.id, e.target.value)}
+                  placeholder={slot.answer}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={bad}
+                  className={`mt-1 w-full bg-panel border-2 rounded-xl px-3 py-2 font-extrabold text-white outline-none ${bad ? "border-hot focus:border-hot" : "border-edge focus:border-neon"}`}
+                />
+              )}
+              {bad && hint?.hint && <p className="mt-1 text-[11px] font-bold text-hot">{hint.hint}</p>}
+            </label>
+          );
+        })}
       </div>
       <div className="mt-4 rounded-xl border border-edge bg-panel/60 px-3 py-2 text-white/70 font-bold text-xs">{preview}</div>
+      {report && !report.ok && (
+        <p className="mt-3 text-sm font-bold text-hot">Почти! Поправь поля с подсказкой. Образец можно списать.</p>
+      )}
       <div className="mt-5">
         <NeonButton
           tone="lime"
           className="w-full"
           disabled={!ready}
           onClick={() => {
-            const ok = task.slots.every((s) => (values[s.id] ?? "").trim().toLowerCase() === s.answer.trim().toLowerCase());
-            onDone(ok, task.slots.map((s) => s.answer).join(" "));
+            const scored = scoreWriteTask(task, values);
+            setReport(scored);
+            if (!scored.ok) return;
+            onDone(true, preview);
           }}
         >
           Отправить

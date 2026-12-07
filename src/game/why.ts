@@ -172,7 +172,7 @@ export function stepWhy(ex: Exercise): WhyLine {
     return { why: "Сначала картинка и строчки. Нажми фразу — услышишь английский. Ответ прячется в тексте.", example: ex.passage.questions[0]?.answer ?? "" };
   }
   if (ex.kind === "write") {
-    return { why: "Письмо по образцу: заполни слоты, не выдумывай длинный текст.", example: ex.task.slots.map((s) => s.answer).join(" ") };
+    return { why: "Набери сам хотя бы одно поле. Заглавные буквы, запятые и точки не важны.", example: ex.task.slots.map((s) => s.answer).join(" ") };
   }
   if ("word" in ex && ex.word) return whyForWord(ex.word);
   return { why: "Запомни правильный ответ и пример.", example: "" };
