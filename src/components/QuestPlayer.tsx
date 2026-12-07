@@ -3,7 +3,7 @@ import { SITUATION_BY_ID, VOLT_INTRO_LINES, VOLT_OOPS, VOLT_PRAISE } from "../ga
 import { SITUATION_SCENE } from "../game/scenes";
 import { buildQuestRun, buildReviewRun, matchStepResults, questCompletion, questStartHearts, shuffle } from "../game/engine";
 import { stepWhy } from "../game/why";
-import { pickBestHeard, speak, speechMatches, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
+import { countsAsPronunciation, pickBestHeard, speak, speechMatches, startListening, sttHelp, sttSupported, stopSpeaking, ttsSupported, type SpeakSource } from "../game/speech";
 import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
 import LessonScene from "./LessonScene";
 import { DialogueTask, MonologueTask, ReadTask, WriteTaskView } from "./SkillTasks";
@@ -79,11 +79,28 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
     const line = ex.kind === "gap" && ex.task.voltHint ? ex.task.voltHint : VOLT_INTRO_LINES[ex.kind];
     setVolt({ text: line, mood: "cool" });
     let dead = false;
-    (async () => { if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(line, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (dead || !settings.voiceOn) return; if (ex.kind === "intro" || ex.kind === "listenChoice" || ex.kind === "speak") speak(ex.word.en, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "match") speak(ex.pairs.map((p) => p.en).join(", "), { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "dialogue") speak(ex.script.turns[0]?.en ?? "", { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "read") speak(ex.passage.sentences?.[0]?.en ?? ex.passage.text, { rate: settings.rate, gender: settings.voiceGender }); else if (ex.kind === "monologue") speak(ex.prompt.tiles[0] ?? "", { rate: settings.rate, gender: settings.voiceGender }); })();
+    (async () => {
+      if (!ttsSupported) return;
+      stopSpeaking();
+      if (settings.voltTalks) void speak(line, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender, interrupt: false });
+      if (dead || !settings.voiceOn) return;
+      const enOpts = { rate: settings.rate, gender: settings.voiceGender, interrupt: false as const };
+      if (ex.kind === "intro" || ex.kind === "listenChoice" || ex.kind === "speak") void speak(ex.word.en, enOpts);
+      else if (ex.kind === "match") void speak(ex.pairs.map((p) => p.en).join(", "), enOpts);
+      else if (ex.kind === "dialogue") void speak(ex.script.turns[0]?.en ?? "", enOpts);
+      else if (ex.kind === "read") void speak(ex.passage.sentences?.[0]?.en ?? ex.passage.text, enOpts);
+      else if (ex.kind === "monologue") void speak(ex.prompt.tiles[0] ?? "", enOpts);
+    })();
     return () => { dead = true; };
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps -- replay TTS when the step changes
 
-  const voltSay = async (text: string, mood: Mood, enAfter?: string) => { setVolt({ text, mood }); if (!ttsSupported) return; stopSpeaking(); if (settings.voltTalks) await speak(text, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender }); if (enAfter && settings.voiceOn) speak(enAfter, { rate: settings.rate, gender: settings.voiceGender }); };
+  const voltSay = async (text: string, mood: Mood, enAfter?: string) => {
+    setVolt({ text, mood });
+    if (!ttsSupported) return;
+    stopSpeaking();
+    if (settings.voltTalks) void speak(text, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender, interrupt: false });
+    if (enAfter && settings.voiceOn) void speak(enAfter, { rate: settings.rate, gender: settings.voiceGender, interrupt: false });
+  };
   const addFloat = (val: number) => { const id = ++floatId.current; const top = (id % 4) * 26; setFloats((f) => [...f, { id, val, top }]); later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1100); };
   const advance = () => { if (idx + 1 >= run.length) setFinished("win"); else { setIdx((i) => i + 1); setPhase("task"); } };
   const goNextFromFeedback = () => {
@@ -192,10 +209,10 @@ function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntr
   if (ex.kind === "match") return (<div className="anim-slide-up"><TaskHeader title="Соедини пары" sub="Английский + русский" /><Matcher pairs={ex.pairs} onWrongPair={onMatchPenalty} onAllMatched={(errorIds) => { const result = matchStepResults(ex.pairs, errorIds); judge(result.allCorrect, { wordResults: result.wordResults, wrongWordList: result.wrongWords, info: "Все пары собраны!" }); }} /></div>);
   if (ex.kind === "build") return (<div className="anim-slide-up"><TaskHeader title="Собери предложение" sub={`Перевод: ${ex.sentence.ru}`} rate={rate} gender={gender} enText={ex.sentence.en} /><Builder sentence={ex.sentence} tiles={ex.tiles} onDone={(ok) => judge(ok, { info: `${ex.sentence.en} — ${ex.sentence.ru}`, enAfter: ex.sentence.en })} /></div>);
   if (ex.kind === "dialogue") return <DialogueTask script={ex.script} rate={rate} gender={gender} onDone={(ok, info) => judge(ok, { info, enAfter: ex.script.turns[0]?.en })} />;
-  if (ex.kind === "monologue") return <MonologueTask prompt={ex.prompt} rate={rate} gender={gender} onDone={(ok, info) => { if (ok) setSpeakCount((n) => n + 1); judge(ok, { info, enAfter: ex.prompt.tiles[0] }); }} />;
+  if (ex.kind === "monologue") return <MonologueTask prompt={ex.prompt} rate={rate} gender={gender} onDone={(ok, info, source = "typed") => { if (ok && countsAsPronunciation(source)) setSpeakCount((n) => n + 1); judge(ok, { info, enAfter: ex.prompt.tiles[0] }); }} />;
   if (ex.kind === "read") return <ReadTask passage={ex.passage} rate={rate} gender={gender} onDone={(ok, info) => judge(ok, { info, enAfter: ex.passage.questions[0]?.answer })} />;
   if (ex.kind === "write") return <WriteTaskView task={ex.task} onDone={(ok, info) => judge(ok, { info })} />;
-  return (<div className="anim-slide-up"><TaskHeader title="Произнеси слово в микрофон" sub={`Слово: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} bigPlay /><SpeakerTask word={ex.word} rate={rate} gender={gender} onToast={onToast} onResult={(ok, heard) => { if (ok) setSpeakCount((n) => n + 1); judge(ok, { word: ex.word, info: ok ? `Распознано: «${heard}»` : `Правильно: ${ex.word.en}`, enAfter: ex.word.en }); }} /></div>);
+  return (<div className="anim-slide-up"><TaskHeader title="Произнеси слово в микрофон" sub={`Слово: ${ex.word.ru}`} rate={rate} gender={gender} enText={ex.word.en} bigPlay /><SpeakerTask word={ex.word} rate={rate} gender={gender} onToast={onToast} onResult={(ok, heard, source) => { if (ok && countsAsPronunciation(source)) setSpeakCount((n) => n + 1); judge(ok, { word: ex.word, info: ok ? `Распознано: «${heard}»` : `Правильно: ${ex.word.en}`, enAfter: ex.word.en }); }} /></div>);
 }
 
 function TaskHeader({ title, sub, rate, gender, enText, bigPlay }: { title: string; sub: string; rate?: number; gender?: "male" | "female" | "default"; enText?: string; bigPlay?: boolean }) {
@@ -279,21 +296,36 @@ function Builder({ sentence, tiles, onDone }: { sentence: Sentence; tiles: strin
   return (<div><div className="flex flex-wrap justify-center gap-2 min-h-14 bg-[#0d0730] border-2 border-dashed border-edge rounded-2xl p-3">{placed.length === 0 && <span className="text-white/25 font-bold text-sm self-center">Нажимай на слова снизу...</span>}{placed.map((id, i) => (<button key={i} onClick={() => !checked && setPlaced((p) => p.filter((x) => x !== id))} className="btn-arcade px-3.5 py-2 rounded-lg bg-neon text-[#04252b] font-extrabold text-sm shadow-[0_3px_0_#0891b2]">{bank[id].text}</button>))}</div><div className="flex flex-wrap justify-center gap-2 mt-5">{bank.map((t) => { const used = placed.includes(t.id); return (<button key={t.id} onClick={() => !used && !checked && setPlaced((p) => [...p, t.id])} disabled={used || checked} className={`btn-arcade px-3.5 py-2 rounded-lg border-2 font-extrabold text-sm ${used ? "opacity-15 border-edge bg-panel text-white/30" : "bg-panel2 border-viol text-white shadow-[0_3px_0_#5b21b6] hover:border-neon"}`}>{t.text}</button>); })}</div><div className="text-center mt-6"><NeonButton tone="gold" onClick={check} disabled={placed.length === 0 || checked}>Проверить <IconCheck className="w-4 h-4" /></NeonButton></div></div>);
 }
 
-function SpeakerTask({ word, rate, gender, onResult, onToast }: { word: Word; rate: number; gender?: "male" | "female" | "default"; onResult: (ok: boolean, heard: string) => void; onToast: (t: Omit<Toast, "id">) => void }) {
+function SpeakerTask({ word, rate, gender, onResult, onToast }: { word: Word; rate: number; gender?: "male" | "female" | "default"; onResult: (ok: boolean, heard: string, source: SpeakSource) => void; onToast: (t: Omit<Toast, "id">) => void }) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [typed, setTyped] = useState("");
   const recRef = useRef<{ stop: () => void } | null>(null);
   const finished = useRef(false);
   useEffect(() => () => recRef.current?.stop(), []);
-  const finish = (ok: boolean, heard: string) => { if (finished.current) return; finished.current = true; onResult(ok, heard); };
+  const finish = (ok: boolean, heard: string, source: SpeakSource) => { if (finished.current) return; finished.current = true; onResult(ok, heard, source); };
   const toggleMic = () => {
     if (listening) { recRef.current?.stop(); setListening(false); return; }
-    const rec = startListening({ lang: "en-US", onInterim: setInterim, onFinal: (text, alts) => { setInterim(text); setListening(false); const best = pickBestHeard(word.en, text, alts ?? []); finish(speechMatches(word.en, best), best); }, onEnd: () => setListening(false), onError: (err) => { setListening(false); if (err === "not-allowed" || err === "service-not-allowed") onToast({ title: "Нет доступа к микрофону", desc: "Напиши слово вручную", tone: "pink" }); else if (err !== "aborted" && err !== "no-speech") onToast({ title: "Микрофон не отвечает", desc: "Напиши слово вручную", tone: "pink" }); } });
-    if (!rec) { onToast({ title: "Браузер не умеет слушать", desc: "Напиши слово вручную", tone: "pink" }); return; }
+    const rec = startListening({
+      lang: "en-US",
+      onInterim: setInterim,
+      onFinal: (text, alts) => {
+        setInterim(text);
+        setListening(false);
+        const best = pickBestHeard(word.en, text, alts ?? []);
+        finish(speechMatches(word.en, best), best, "voice");
+      },
+      onEnd: () => setListening(false),
+      onError: (err) => {
+        setListening(false);
+        if (err === "not-allowed" || err === "service-not-allowed") onToast({ ...sttHelp("denied"), tone: "pink" });
+        else if (err !== "aborted" && err !== "no-speech") onToast({ ...sttHelp("failed"), tone: "pink" });
+      },
+    });
+    if (!rec) { onToast({ ...sttHelp("unsupported"), tone: "pink" }); return; }
     recRef.current = rec; setListening(true); setInterim("");
   };
-  return (<div className="text-center"><div className="flex justify-center"><button onClick={toggleMic} aria-label="Говорить в микрофон" className={`btn-arcade relative w-24 h-24 rounded-full border-4 flex items-center justify-center ${listening ? "bg-hot border-[#ff9bae] text-white shadow-[0_0_40px_rgba(255,84,112,0.8)]" : "bg-gradient-to-br from-[#ff2ec4] to-[#8b5cf6] border-[#ff9be4] text-white shadow-[0_0_30px_rgba(255,46,196,0.6)]"} ${listening ? "anim-pulse-glow" : ""}`}><IconMic className="w-10 h-10" />{listening && <span className="absolute inset-0 rounded-full border-4 border-hot animate-ping opacity-40" />}</button></div><div className="mt-4 h-8">{listening ? <span className="text-neon font-extrabold text-sm anim-pop inline-block">{interim ? `Слышу: "${interim}"` : "Слушаю... говори!"}</span> : !sttSupported && <span className="text-white/40 font-bold text-xs">Микрофон недоступен - напиши слово ниже</span>}</div><div className="flex gap-2 max-w-xs mx-auto mt-2"><input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && typed.trim() && finish(speechMatches(word.en, typed), typed.trim())} placeholder="...или напиши слово" className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors" /><NeonButton tone="cyan" onClick={() => typed.trim() && finish(speechMatches(word.en, typed), typed.trim())} disabled={!typed.trim()}>ОК</NeonButton></div><button onClick={() => speak(word.en, { rate, gender: gender ?? "default" })} className="mt-4 text-xs font-extrabold text-white/50 hover:text-neon transition-colors inline-flex items-center gap-1.5 underline underline-offset-4"><IconSpeaker className="w-3.5 h-3.5" /> Прослушать ещё раз</button></div>);
+  return (<div className="text-center"><div className="flex justify-center"><button onClick={toggleMic} aria-label="Говорить в микрофон" className={`btn-arcade relative w-24 h-24 rounded-full border-4 flex items-center justify-center ${listening ? "bg-hot border-[#ff9bae] text-white shadow-[0_0_40px_rgba(255,84,112,0.8)]" : "bg-gradient-to-br from-[#ff2ec4] to-[#8b5cf6] border-[#ff9be4] text-white shadow-[0_0_30px_rgba(255,46,196,0.6)]"} ${listening ? "anim-pulse-glow" : ""}`}><IconMic className="w-10 h-10" />{listening && <span className="absolute inset-0 rounded-full border-4 border-hot animate-ping opacity-40" />}</button></div><div className="mt-4 h-8">{listening ? <span className="text-neon font-extrabold text-sm anim-pop inline-block">{interim ? `Слышу: "${interim}"` : "Слушаю... говори!"}</span> : !sttSupported && <span className="text-white/40 font-bold text-xs">{sttHelp("unsupported").desc}</span>}</div><div className="flex gap-2 max-w-xs mx-auto mt-2"><input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && typed.trim() && finish(speechMatches(word.en, typed), typed.trim(), "typed")} placeholder="...или напиши слово" className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors" /><NeonButton tone="cyan" onClick={() => typed.trim() && finish(speechMatches(word.en, typed), typed.trim(), "typed")} disabled={!typed.trim()}>ОК</NeonButton></div><button onClick={() => speak(word.en, { rate, gender: gender ?? "default" })} className="mt-4 text-xs font-extrabold text-white/50 hover:text-neon transition-colors inline-flex items-center gap-1.5 underline underline-offset-4"><IconSpeaker className="w-3.5 h-3.5" /> Прослушать ещё раз</button></div>);
 }
 
 function StatChip({ label, value, tone }: { label: string; value: string; tone: string }) { return (<div className="bg-panel border-2 border-edge rounded-xl px-3 py-3"><div className={`font-display text-xl ${tone}`}>{value}</div><div className="text-[10px] font-extrabold uppercase tracking-widest text-white/45 mt-0.5">{label}</div></div>); }
