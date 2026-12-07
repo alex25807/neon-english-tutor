@@ -142,11 +142,16 @@ export interface ReadingPassage {
   sentences?: ReadingSentence[];
 }
 
+export type WriteSlotCheck = "exact" | "name" | "age" | "stem" | "andList";
+
 export interface WriteSlot {
   id: string;
   label: string;
   answer: string;
   options?: string[];
+  check?: WriteSlotCheck;
+  stem?: string | string[];
+  accept?: string[];
 }
 
 export interface WriteTask {
