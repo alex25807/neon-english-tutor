@@ -169,13 +169,21 @@ function levenshtein(a: string, b: string): number {
   return dp[m][n];
 }
 
+/**
+ * STT/typo slack for the same word, not a different word.
+ * Short words (cat/cut, yes/yet) must match exactly after normalize.
+ * Longer words allow 1–2 edits if the first letter and length stay close
+ * (hello/helo, colour/color, favourite/favorite).
+ */
 function similarEnough(target: string, candidate: string): boolean {
   if (!target || !candidate) return false;
   if (target === candidate) return true;
-  const minLen = Math.ceil(target.length * 0.7);
-  if (candidate.length < Math.max(2, minLen)) return false;
-  const tolerance = Math.max(1, Math.ceil(target.length * 0.34));
-  return levenshtein(target, candidate) <= tolerance;
+  if (target.length <= 4) return false;
+  if (target[0] !== candidate[0]) return false;
+  if (Math.abs(target.length - candidate.length) > 2) return false;
+  const dist = levenshtein(target, candidate);
+  const maxEdits = target.length <= 7 ? 1 : 2;
+  return dist > 0 && dist <= maxEdits;
 }
 
 export function speechMatches(target: string, heard: string): boolean {

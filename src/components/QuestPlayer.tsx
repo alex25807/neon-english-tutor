@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { SITUATION_BY_ID, VOLT_INTRO_LINES, VOLT_OOPS, VOLT_PRAISE } from "../game/content";
 import { SITUATION_SCENE } from "../game/scenes";
-import { buildQuestRun, buildReviewRun, matchStepResults, questStartHearts, shuffle } from "../game/engine";
+import { buildQuestRun, buildReviewRun, matchStepResults, questCompletion, questStartHearts, shuffle } from "../game/engine";
 import { stepWhy } from "../game/why";
 import { pickBestHeard, speak, speechMatches, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
 import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
@@ -143,9 +143,8 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   useEffect(() => {
     if (!finished || finishSent.current) return;
     finishSent.current = true;
-    const total = correct + wrong; const acc = total ? correct / total : 1;
-    const stars = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
-    const won = finished === "win";
+    const { stars, completed } = questCompletion(correct, wrong);
+    const won = finished === "win" && completed;
     const bonusXp = won ? stars * 15 + (isBoss ? 25 : 0) : 0;
     const bonusCoins = won ? stars * 5 + (isBoss ? 15 : 0) : 0;
     const stats: RunStats = { correct, wrong, xpEarned: xp + bonusXp, coinsEarned: coins + bonusCoins, maxCombo, wrongWords, newWords, speakCount };
@@ -155,8 +154,8 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   if (finished === "fail") return (<div className="fixed inset-0 z-40 bg-void/95 backdrop-blur-sm overflow-y-auto py-8 px-4"><div className="relative z-10 max-w-md mx-auto text-center bg-deep/95 border-2 border-hot/60 rounded-3xl p-8 anim-slide-up shadow-[0_0_50px_rgba(255,84,112,0.25)]"><VoltRobot mood="sad" className="w-24 h-24 mx-auto anim-bobble" /><h2 className="font-display text-2xl text-hot uppercase mt-4" style={{ textShadow: "0 0 14px rgba(255,84,112,0.7)" }}>Сердца закончились</h2><p className="text-white/70 font-bold text-sm mt-2 leading-relaxed">{playerName}, босс коварен, но ты уже знаешь больше! Слова, на которые ты ответил, сохранены. Пробуем ещё?</p><div className="flex gap-3 mt-7"><NeonButton tone="dark" className="flex-1" onClick={onExitDirect}>Выйти</NeonButton><NeonButton tone="lime" className="flex-1" onClick={onRetry}><IconRefresh className="w-4 h-4" /> Ещё раз</NeonButton></div></div></div>);
 
   if (finished === "win") {
-    const total = correct + wrong; const acc = total ? Math.round((correct / total) * 100) : 100;
-    const stars = acc >= 90 ? 3 : acc >= 70 ? 2 : 1;
+    const total = correct + wrong; const acc = total ? Math.round((correct / total) * 100) : 0;
+    const { stars } = questCompletion(correct, wrong);
     const bonusXp = stars * 15 + (isBoss ? 25 : 0);
     const bonusCoins = stars * 5 + (isBoss ? 15 : 0);
     return (<div className="fixed inset-0 z-40 bg-void/95 backdrop-blur-sm overflow-y-auto py-8 px-4"><div className="relative z-10">{stars >= 2 && <Confetti />}<div className="max-w-lg mx-auto text-center bg-deep/95 border-2 rounded-3xl p-8 anim-slide-up" style={{ borderColor: isBoss ? "#ff2ec4" : "#372383", boxShadow: isBoss ? "0 0 60px rgba(255,46,196,0.35)" : "0 0 60px rgba(139,92,246,0.25)" }}><VoltRobot mood={stars === 3 ? "wow" : "happy"} className="w-20 h-20 mx-auto anim-bobble" /><h2 className={`font-display text-2xl mt-3 uppercase ${isBoss ? "text-pinky neon-pink" : "text-limey neon-lime"}`}>{isBoss ? "Босс повержен!" : quest ? "Квест пройден!" : "Тренировка готова!"}</h2><div className="mt-4"><StarRow n={stars} size="w-12 h-12" animate /></div><div className="grid grid-cols-3 gap-3 mt-6"><StatChip label="Опыт" value={`+${xp + bonusXp}`} tone="text-goldy" /><StatChip label="Вольты" value={`+${coins + bonusCoins}`} tone="text-neon" /><StatChip label="Точность" value={`${acc}%`} tone="text-limey" /></div>{maxCombo >= 3 && <p className="text-pinky font-extrabold text-sm mt-3">Максимальное комбо: x{maxCombo}!</p>}{newWords.length > 0 && <div className="mt-5 text-left"><h4 className="font-display text-xs uppercase tracking-widest text-white/50">Новые слова</h4><div className="flex flex-wrap gap-2 mt-2">{newWords.map((w) => (<WordChip key={w.id} word={w} tone="lime" rate={settings.rate} gender={settings.voiceGender} />))}</div></div>}{wrongWords.length > 0 && <div className="mt-4 text-left"><h4 className="font-display text-xs uppercase tracking-widest text-white/50">Повтори их ещё раз</h4><div className="flex flex-wrap gap-2 mt-2">{wrongWords.map((w) => (<WordChip key={w.id} word={w} tone="pink" rate={settings.rate} gender={settings.voiceGender} />))}</div></div>}<NeonButton tone="cyan" size="lg" className="w-full mt-7" onClick={onExitDirect}>К карте галактики <IconArrowRight className="w-5 h-5" /></NeonButton></div></div></div>);

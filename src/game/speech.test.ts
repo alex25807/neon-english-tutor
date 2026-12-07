@@ -29,9 +29,19 @@ describe("speechMatches", () => {
     expect(speechMatches("elephant", "ele")).toBe(false);
   });
 
-  it("allows a small pronunciation typo of similar length", () => {
+  it("allows a small pronunciation typo on a longer word", () => {
     expect(speechMatches("hello", "helo")).toBe(true);
-    expect(speechMatches("cat", "cats")).toBe(true);
+    expect(speechMatches("colour", "color")).toBe(true);
+    expect(speechMatches("favourite", "favorite")).toBe(true);
+  });
+
+  it("does not treat a different short word as the target", () => {
+    expect(speechMatches("cat", "cut")).toBe(false);
+    expect(speechMatches("yes", "yet")).toBe(false);
+    expect(speechMatches("two", "too")).toBe(false);
+    expect(speechMatches("pen", "pin")).toBe(false);
+    expect(speechMatches("cat", "cats")).toBe(false);
+    expect(speechMatches("no", "not")).toBe(false);
   });
 
   it("rejects empty input", () => {
@@ -54,6 +64,11 @@ describe("pronunciationScore", () => {
 
   it("fails a totally different word", () => {
     expect(pronunciationScore("elephant", "pizza").ok).toBe(false);
+  });
+
+  it("does not pass a different short word as pronunciation", () => {
+    expect(pronunciationScore("cat", "cut").ok).toBe(false);
+    expect(pronunciationScore("pen", "pin").ok).toBe(false);
   });
 });
 
