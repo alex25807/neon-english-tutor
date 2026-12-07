@@ -13,7 +13,7 @@ import EfirBoard from "./components/EfirBoard";
 import { skinForGrade } from "./curriculum";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, projectRemaining, projectUnlockHint, xpToReachLevel } from "./game/engine";
-import { parseHash, writeHash, type HubView } from "./game/hash";
+import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { stopSpeaking } from "./game/speech";
 import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
@@ -31,8 +31,10 @@ export default function App() {
   const [levelUpFx, setLevelUpFx] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
+  const [leaveQuestConfirm, setLeaveQuestConfirm] = useState(false);
   const toastId = useRef(0);
   const activeRef = useRef(active);
+  const inProgressRef = useRef(false);
   activeRef.current = active;
 
   useEffect(() => { saveState(state); }, [state]);
@@ -46,17 +48,34 @@ export default function App() {
     const initial = parseHash(window.location.hash);
     if (initial === "play" || !window.location.hash) writeHash("map", "replace");
     else setTab(initial);
-    const onHash = () => {
-      const view = parseHash(window.location.hash);
-      if (view === "play") {
-        if (!activeRef.current) writeHash("map", "replace");
+    const onNav = () => {
+      const decision = decideHashChange(window.location.hash, Boolean(activeRef.current), inProgressRef.current);
+      if (decision.type === "noop") return;
+      if (decision.type === "confirm-leave") {
+        restorePlayHash(window.location, window.history);
+        setLeaveQuestConfirm(true);
         return;
       }
-      setActive(null);
-      setTab(view);
+      if (decision.type === "bounce-play") {
+        writeHash("map", "replace");
+        return;
+      }
+      if (decision.type === "end-play") {
+        inProgressRef.current = false;
+        activeRef.current = null;
+        setActive(null);
+        setLeaveQuestConfirm(false);
+        setTab(decision.view);
+        return;
+      }
+      setTab(decision.view);
     };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onNav);
+    window.addEventListener("popstate", onNav);
+    return () => {
+      window.removeEventListener("hashchange", onNav);
+      window.removeEventListener("popstate", onNav);
+    };
   }, []);
 
   const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
@@ -105,14 +124,22 @@ export default function App() {
     const bonusHearts = (state.boosts.extraHearts ?? 0) > 0 ? 1 : 0;
     if (bonusHearts) setState((s) => ({ ...s, boosts: { extraHearts: Math.max(0, (s.boosts.extraHearts ?? 0) - 1) } }));
     const next = { zone, quest, bonusHearts };
+    inProgressRef.current = false;
     activeRef.current = next;
+    setLeaveQuestConfirm(false);
     setActive(next);
     writeHash("play");
   };
+  const stayInQuest = () => setLeaveQuestConfirm(false);
   const leaveQuest = () => {
+    inProgressRef.current = false;
     activeRef.current = null;
+    setLeaveQuestConfirm(false);
     setActive(null);
     writeHash(tab, "replace");
+  };
+  const setQuestInProgress = (inProgress: boolean) => {
+    inProgressRef.current = inProgress;
   };
   const downloadProgress = () => {
     const blob = new Blob([exportState(state)], { type: "application/json" });
@@ -184,13 +211,18 @@ export default function App() {
           </footer>
         </>
       ) : (
-        <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onToast={pushToast} />
+        <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onExitRequest={() => setLeaveQuestConfirm(true)} onProgress={setQuestInProgress} onToast={pushToast} />
       )}
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} />
       <Modal open={resetConfirm} onClose={() => setResetConfirm(false)}>
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
         <p className="text-white/70 font-bold text-sm mt-2">Это действие нельзя отменить!</p>
         <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => setResetConfirm(false)}>Оставить</NeonButton><NeonButton tone="pink" className="flex-1" onClick={doReset}>Сбросить</NeonButton></div>
+      </Modal>
+      <Modal open={leaveQuestConfirm} onClose={stayInQuest}>
+        <h3 className="font-display text-lg text-white uppercase">Покинуть квест?</h3>
+        <p className="text-white/70 font-bold text-sm mt-2">Прогресс этого забега не сохранится. Точно уходим?</p>
+        <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={stayInQuest}>Остаться</NeonButton><NeonButton tone="pink" className="flex-1" onClick={leaveQuest}>Выйти</NeonButton></div>
       </Modal>
       <Modal open={exitConfirm} onClose={() => setExitConfirm(false)}>
         <div className="text-center">

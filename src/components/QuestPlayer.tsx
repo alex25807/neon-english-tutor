@@ -8,7 +8,7 @@ import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, S
 import LessonScene from "./LessonScene";
 import { DialogueTask, MonologueTask, ReadTask, WriteTaskView } from "./SkillTasks";
 import { IconArrowRight, IconBoss, IconCheck, IconHeart, IconMic, IconRefresh, IconSpeaker, IconX, VoltRobot } from "./icons";
-import { Bar, Confetti, Modal, NeonButton, StarRow } from "./ui";
+import { Bar, Confetti, NeonButton, StarRow } from "./ui";
 
 export type { FinishPayload };
 
@@ -23,16 +23,15 @@ type JudgeOpts = {
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 type Mood = "happy" | "sad" | "wow" | "cool";
 
-export default function QuestPlayer({ zone, quest, state, bonusHearts = 0, onFinish, onExit, onToast }: { zone: Zone; quest: QuestDef | null; state: GameState; bonusHearts?: number; onFinish: (p: FinishPayload) => void; onExit: () => void; onToast: (t: Omit<Toast, "id">) => void }) {
+export default function QuestPlayer({ zone, quest, state, bonusHearts = 0, onFinish, onExit, onExitRequest, onProgress, onToast }: { zone: Zone; quest: QuestDef | null; state: GameState; bonusHearts?: number; onFinish: (p: FinishPayload) => void; onExit: () => void; onExitRequest: () => void; onProgress: (inProgress: boolean) => void; onToast: (t: Omit<Toast, "id">) => void }) {
   const [retry, setRetry] = useState(0);
-  const [confirmExit, setConfirmExit] = useState(false);
   const [run] = useState(() => (quest ? buildQuestRun(zone, quest, state) : buildReviewRun(state)));
   const startHearts = questStartHearts(bonusHearts, retry > 0);
   if (run.length === 0) return (<div className="fixed inset-0 z-40 bg-void/95 backdrop-blur-sm overflow-y-auto py-8 px-4"><div className="relative z-10 max-w-md mx-auto text-center bg-deep/95 border-2 border-edge rounded-3xl p-8 anim-slide-up"><VoltRobot mood="cool" className="w-24 h-24 mx-auto anim-bobble" /><h2 className="font-display text-xl text-neon neon-cyan uppercase mt-4">Портал пуст</h2><p className="text-white/70 font-bold text-sm mt-2">Сейчас все слова повторены. Пройди новый квест!</p><NeonButton tone="cyan" size="lg" className="mt-6 w-full" onClick={onExit}>К карте галактики</NeonButton></div></div>);
-  return (<><RunInner key={retry} zone={zone} quest={quest} run={run} settings={state.settings} playerName={state.profile?.name ?? "герой"} startHearts={startHearts} onFinish={onFinish} onExitRequest={() => setConfirmExit(true)} onExitDirect={onExit} onRetry={() => setRetry((r) => r + 1)} onToast={onToast} /><Modal open={confirmExit} onClose={() => setConfirmExit(false)}><h3 className="font-display text-lg text-white uppercase">Покинуть квест?</h3><p className="text-white/70 font-bold text-sm mt-2">Прогресс этого забега не сохранится. Точно уходим?</p><div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => setConfirmExit(false)}>Остаться</NeonButton><NeonButton tone="pink" className="flex-1" onClick={onExit}>Выйти</NeonButton></div></Modal></>);
+  return (<RunInner key={retry} zone={zone} quest={quest} run={run} settings={state.settings} playerName={state.profile?.name ?? "герой"} startHearts={startHearts} onFinish={onFinish} onProgress={onProgress} onExitRequest={onExitRequest} onExitDirect={onExit} onRetry={() => setRetry((r) => r + 1)} onToast={onToast} />);
 }
 
-function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinish, onExitRequest, onExitDirect, onRetry, onToast }: { zone: Zone; quest: QuestDef | null; run: Exercise[]; settings: Settings; playerName: string; startHearts: number; onFinish: (p: FinishPayload) => void; onExitRequest: () => void; onExitDirect: () => void; onRetry: () => void; onToast: (t: Omit<Toast, "id">) => void }) {
+function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinish, onProgress, onExitRequest, onExitDirect, onRetry, onToast }: { zone: Zone; quest: QuestDef | null; run: Exercise[]; settings: Settings; playerName: string; startHearts: number; onFinish: (p: FinishPayload) => void; onProgress: (inProgress: boolean) => void; onExitRequest: () => void; onExitDirect: () => void; onRetry: () => void; onToast: (t: Omit<Toast, "id">) => void }) {
   const isBoss = quest?.kind === "boss";
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<"task" | "feedback">("task");
@@ -64,6 +63,13 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
   const failPending = useRef(false);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    onProgress(true);
+    return () => onProgress(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mark the live run once; retry remounts via key
+  useEffect(() => {
+    if (finished) onProgress(false);
+  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps -- win/fail drop the Back confirm so the result screen is not a trap
 
   const ex = run[idx];
   const sceneId = quest?.situation ? (SITUATION_BY_ID[quest.situation]?.scene ?? SITUATION_SCENE[quest.situation]) : undefined;
