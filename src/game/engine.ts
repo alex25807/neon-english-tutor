@@ -404,6 +404,15 @@ export function buyExtraHeart(state: GameState): GameState | null {
   };
 }
 
+/** Stars and completion for a run. Zero correct answers never count as passing. */
+export function questCompletion(correct: number, wrong: number): { stars: 0 | 1 | 2 | 3; completed: boolean } {
+  if (correct <= 0) return { stars: 0, completed: false };
+  const total = correct + Math.max(0, wrong);
+  const acc = correct / total;
+  const stars = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+  return { stars, completed: true };
+}
+
 export function applyQuestFinish(
   state: GameState,
   payload: FinishPayload,
@@ -421,11 +430,10 @@ export function applyQuestFinish(
     mistakes[wid] = (mistakes[wid] ?? 0) + count;
   }
   const quests = { ...state.quests };
-  if (payload.completed && payload.questId) {
+  const passed = Boolean(payload.completed && payload.questId && questCompletion(payload.stats.correct, payload.stats.wrong).completed);
+  if (passed && payload.questId) {
     const prev = quests[payload.questId] ?? { stars: 0, done: 0 };
-    const total = payload.stats.correct + payload.stats.wrong;
-    const acc = total ? payload.stats.correct / total : 1;
-    const stars = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+    const { stars } = questCompletion(payload.stats.correct, payload.stats.wrong);
     quests[payload.questId] = { stars: Math.max(prev.stars, stars), done: prev.done + 1 };
   }
   const streak = state.streak.lastDay === today
@@ -441,10 +449,10 @@ export function applyQuestFinish(
     mistakes,
     quests,
     streak,
-    canDo: creditCanDo(state.canDo, payload.questId ?? "", state.grade, payload.completed),
-    perfects: state.perfects + (payload.completed && payload.perfect ? 1 : 0),
+    canDo: creditCanDo(state.canDo, payload.questId ?? "", state.grade, passed),
+    perfects: state.perfects + (passed && payload.perfect ? 1 : 0),
     bossesDown: state.bossesDown + (() => {
-      if (!payload.completed || payload.stats.correct <= 0 || !payload.questId) return 0;
+      if (!passed || payload.stats.correct <= 0 || !payload.questId) return 0;
       const found = findQuest(payload.questId);
       return found?.quest.kind === "boss" && (found.zone.track ?? "main") === "main" ? 1 : 0;
     })(),

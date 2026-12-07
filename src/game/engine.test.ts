@@ -12,6 +12,7 @@ import {
   emptyCard,
   EXTRA_HEART_COST,
   questStartHearts,
+  questCompletion,
   questUnlocked,
   isProjectOpen,
   levelInfo,
@@ -244,6 +245,30 @@ describe("applyQuestFinish", () => {
     expect(state.bossesDown).toBe(1);
     expect(state.achievements).toContain("first");
     expect(effects.newAchievements).toContain("first");
+  });
+
+  it("does not mark a quest done or award stars with zero correct answers", () => {
+    expect(questCompletion(0, 0)).toEqual({ stars: 0, completed: false });
+    expect(questCompletion(0, 5)).toEqual({ stars: 0, completed: false });
+    const prev = defaultState();
+    const { state } = applyQuestFinish(
+      prev,
+      payload({
+        questId: "family-2",
+        completed: true,
+        perfect: true,
+        stats: { ...payload().stats, correct: 0, wrong: 0, xpEarned: 0, coinsEarned: 0 },
+      }),
+      5_000,
+      "2026-11-18",
+      "2026-11-17",
+    );
+    expect(state.quests["family-2"]).toBeUndefined();
+    expect(state.perfects).toBe(0);
+    expect(planetEarnCount(state, MAIN_ZONES.find((z) => z.id === "unit2")!)).toBe(0);
+    expect(questCompletion(9, 1).completed).toBe(true);
+    expect(questCompletion(9, 1).stars).toBe(3);
+    expect(questCompletion(7, 3).stars).toBe(2);
   });
 });
 
