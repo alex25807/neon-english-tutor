@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { migrateQuests } from "./map";
-import { defaultState, exportState, formatLocalDate, hydrateState, parseImportedState, todayStr, yesterdayStr } from "./storage";
+import { isProjectOpen } from "./engine";
+import { MAIN_ZONES, migrateQuests } from "./map";
+import { defaultState, exportState, formatLocalDate, hydrateState, migrateProjectGrants, parseImportedState, todayStr, yesterdayStr } from "./storage";
 
 describe("local calendar dates", () => {
   afterEach(() => {
@@ -110,5 +111,53 @@ describe("import / hydrate", () => {
     expect(back?.boosts.extraHearts).toBe(2);
     expect(back?.lastChestDay).toBe("2026-11-30");
     expect(back?.profile?.name).toBe("Лео");
+    expect(back?.projectGate).toBe("write");
+    expect(back?.projectGranted).toEqual({});
+  });
+
+  it("grandfathers an old save whose project was already open from two lessons", () => {
+    const home = MAIN_ZONES.find((z) => z.id === "unit2")!;
+    const project = home.quests.find((q) => q.role === "project")!;
+    const old = hydrateState({
+      v: 1,
+      quests: {
+        "family-2": { stars: 2, done: 1 },
+        "u2-words": { stars: 1, done: 1 },
+      },
+    });
+    expect(old.projectGate).toBe("write");
+    expect(old.projectGranted.unit2).toBe(true);
+    expect(isProjectOpen(old, home, project)).toBe(true);
+    expect(old.quests["family-2"]).toEqual({ stars: 2, done: 1 });
+    expect(old.quests["u2-words"]).toEqual({ stars: 1, done: 1 });
+  });
+
+  it("does not close a finished project or drop its stars", () => {
+    const home = MAIN_ZONES.find((z) => z.id === "unit2")!;
+    const project = home.quests.find((q) => q.role === "project")!;
+    const old = hydrateState({
+      v: 1,
+      quests: { "u2-project": { stars: 3, done: 2 } },
+    });
+    expect(old.quests["u2-project"]).toEqual({ stars: 3, done: 2 });
+    expect(isProjectOpen(old, home, project)).toBe(true);
+    expect(old.projectGranted.unit2).toBeUndefined();
+  });
+
+  it("does not grant a new-gate save that only did two non-write lessons", () => {
+    const home = MAIN_ZONES.find((z) => z.id === "unit2")!;
+    const project = home.quests.find((q) => q.role === "project")!;
+    const fresh = hydrateState({
+      v: 1,
+      projectGate: "write",
+      projectGranted: {},
+      quests: {
+        "family-2": { stars: 2, done: 1 },
+        "u2-test": { stars: 2, done: 1 },
+      },
+    });
+    expect(fresh.projectGranted).toEqual({});
+    expect(isProjectOpen(fresh, home, project)).toBe(false);
+    expect(migrateProjectGrants(fresh.quests, { projectGate: "write", projectGranted: {} }).projectGranted).toEqual({});
   });
 });

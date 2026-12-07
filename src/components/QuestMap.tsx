@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ZONES } from "../game/content";
-import { dueWords, DAILY_CHEST_COINS, projectRemaining, projectUnlockHint, questDoneCount, questUnlocked, suggestZone, zoneDueCount, zoneQuestDone } from "../game/engine";
+import { dueWords, DAILY_CHEST_COINS, projectUnlockHint, questDoneCount, questUnlocked, suggestZone, zoneDueCount, zoneQuestDone } from "../game/engine";
 import { QUEST_ROLE_LABEL } from "../game/map";
 import type { GameState, QuestDef, QuestRole, Zone } from "../game/types";
 import { IconCheck, IconChest, IconFlame, IconLock, IconPlay, IconPortal, IconRocket, IconStar, IconTrophy, Planet, VoltRobot } from "./icons";
@@ -18,7 +18,7 @@ export default function QuestMap({
   chestReady: boolean;
   onClaimChest: () => void;
   onStart: (zone: Zone, quest: QuestDef) => void;
-  onLocked: (hint: string) => void;
+  onLocked: (zone: Zone) => void;
   onReview: () => void;
   onExtra: () => void;
 }) {
@@ -91,15 +91,14 @@ export default function QuestMap({
                   const stars = state.quests[quest.id]?.stars ?? 0;
                   const role = quest.role;
                   const open = questUnlocked(state, zone, qi);
-                  const left = !open && role === "project" ? projectRemaining(state, zone) : 0;
-                  const hint = left > 0 ? projectUnlockHint(left) : "";
+                  const hint = !open && role === "project" ? projectUnlockHint(state, zone) : "";
                   const showSection = quest.section && zone.quests[qi - 1]?.section !== quest.section;
                   return (
                     <div key={quest.id}>
                       {showSection && <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/35 px-1 pb-1">{quest.section}</div>}
                       <button
                         type="button"
-                        onClick={() => { if (!open) { onLocked(hint); return; } onStart(zone, quest); }}
+                        onClick={() => { if (!open) { onLocked(zone); return; } onStart(zone, quest); }}
                         className={`btn-arcade w-full rounded-xl border-2 px-4 py-3 flex items-center gap-3 text-left transition-colors ${open ? questClass(role, quest.kind) : "border-goldy/30 bg-panel/50 text-white/55 hover:bg-panel2"}`}
                       >
                         <span className={`w-9 h-9 rounded-lg border-2 flex items-center justify-center font-display text-xs shrink-0 ${!open ? "border-goldy/40 text-goldy/70" : quest.kind === "boss" ? "border-pinky text-pinky" : "border-neon text-neon"}`}>{qi + 1}</span>

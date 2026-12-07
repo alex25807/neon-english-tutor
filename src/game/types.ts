@@ -213,6 +213,10 @@ export interface GameState {
   skin: Skin;
   canDo: Record<string, number>;
   createdAt: number;
+  /** Zone ids whose project was already open under the old «2 урока» rule. */
+  projectGranted: Record<string, boolean>;
+  /** After hydrate, always `"write"`: project needs the unit's Письмо дома. */
+  projectGate: "write";
 }
 
 export interface RunStats {
