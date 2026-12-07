@@ -1,92 +1,36 @@
-export const ttsSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+export type VoiceInfo = { lang: string; name: string };
+export type SpeakSource = "voice" | "typed";
+export type SpeakResult = { spoken: boolean; reason?: "empty" | "no-tts" | "no-en-voice" };
+export type SpeakStart = "speak" | "queue" | "cancel-then-speak";
+export type SttHelpKind = "unsupported" | "denied" | "failed";
 
-let voices: SpeechSynthesisVoice[] = [];
+export type SpeakOpts = {
+  lang?: string;
+  rate?: number;
+  gender?: "male" | "female" | "default";
+  volume?: number;
+  interrupt?: boolean;
+};
 
-function loadVoices() {
-  if (!ttsSupported) return;
-  voices = window.speechSynthesis.getVoices();
-}
-
-if (ttsSupported) {
-  loadVoices();
-  window.speechSynthesis.onvoiceschanged = loadVoices;
-}
-
-function pickVoice(lang: string, gender: "male" | "female" | "default" = "default"): SpeechSynthesisVoice | null {
-  const prefix = lang.slice(0, 2).toLowerCase();
-  const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-  if (langVoices.length === 0) return null;
-
-  const googleVoices = langVoices.filter((v) => /google/i.test(v.name));
-  const microsoftVoices = langVoices.filter((v) => /microsoft/i.test(v.name));
-  const pool = googleVoices.length > 0 ? googleVoices :
-               microsoftVoices.length > 0 ? microsoftVoices :
-               langVoices;
-
-  if (gender === "default") {
-    if (lang === "en-US") {
-      const usVoice = pool.find((v) => v.lang === "en-US");
-      if (usVoice) return usVoice;
-    }
-    return pool[0];
-  }
-
-  const maleKeywords = ["male", "man", "david", "mark", "daniel", "james", "alex", "fred", "tom", "george", "rishi", "guy"];
-  const femaleKeywords = ["female", "woman", "zira", "susan", "samantha", "karen", "victoria", "fiona", "moira", "tessa", "linda", "kate"];
-
-  const keywords = gender === "male" ? maleKeywords : femaleKeywords;
-  const match = pool.find((v) => keywords.some((k) => v.name.toLowerCase().includes(k)));
-
-  if (!match && pool.length > 1) {
-    return gender === "male" ? pool[0] : pool[Math.min(1, pool.length - 1)];
-  }
-
-  return match || pool[0];
-}
-
-let activeUtterance: SpeechSynthesisUtterance | null = null;
-
-export function stopSpeaking() {
-  if (!ttsSupported) return;
-  activeUtterance = null;
-  try { window.speechSynthesis.cancel(); } catch { /* noop */ }
-}
-
-export function speak(
-  text: string,
-  opts: { lang?: string; rate?: number; gender?: "male" | "female" | "default"; volume?: number } = {}
-): Promise<void> {
-  return new Promise((resolve) => {
-    if (!ttsSupported || !text) { resolve(); return; }
-    const lang = opts.lang ?? "en-US";
-    const gender = opts.gender ?? "default";
-    try {
-      window.speechSynthesis.cancel();
-
-      let processedText = text;
-      if (lang.startsWith("en")) {
-        processedText = text.replace(/\./g, "... ").replace(/,/g, ",, ");
-      }
-
-      const u = new SpeechSynthesisUtterance(processedText);
-      u.lang = lang;
-      const v = pickVoice(lang, gender);
-      if (v) u.voice = v;
-      u.rate = opts.rate ?? 0.85;
-      u.pitch = lang.startsWith("en") ? 1.0 : 1.05;
-      u.volume = opts.volume ?? 1.0;
-      activeUtterance = u;
-      const done = () => {
-        if (activeUtterance === u) activeUtterance = null;
-        resolve();
-      };
-      u.onend = done;
-      u.onerror = done;
-      window.speechSynthesis.speak(u);
-      window.setTimeout(done, Math.max(4000, processedText.length * 160));
-    } catch { resolve(); }
-  });
-}
+export type TtsHost = {
+  getVoices: () => VoiceInfo[];
+  cancel: () => void;
+  resume: () => void;
+  paused: boolean;
+  speak: (job: {
+    text: string;
+    lang: string;
+    voiceName: string | null;
+    rate: number;
+    pitch: number;
+    volume: number;
+    onend: () => void;
+    onerror: () => void;
+  }) => void;
+  userAgent?: string;
+  platform?: string;
+  maxTouchPoints?: number;
+};
 
 type SR = {
   lang: string;
@@ -100,6 +44,323 @@ type SR = {
   onend: (() => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
 };
+
+export const ttsSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+
+let voices: SpeechSynthesisVoice[] = [];
+let ttsHost: TtsHost | null = null;
+let skipHandler: ((reason: "no-en-voice") => void) | null = null;
+let skippedEnOnce = false;
+let ttsUnlocked = false;
+let resumeTimer: number | null = null;
+let activeToken: object | null = null;
+let speakQueue: Promise<SpeakResult> = Promise.resolve({ spoken: false });
+
+function loadVoices() {
+  if (!ttsSupported) return;
+  voices = window.speechSynthesis.getVoices();
+}
+
+if (ttsSupported) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+export function setTtsHostForTests(host: TtsHost | null): void {
+  ttsHost = host;
+}
+
+export function setSpeechSkipHandler(handler: ((reason: "no-en-voice") => void) | null): void {
+  skipHandler = handler;
+}
+
+export function resetSpeechRuntime(): void {
+  ttsHost = null;
+  skipHandler = null;
+  skippedEnOnce = false;
+  ttsUnlocked = false;
+  activeToken = null;
+  speakQueue = Promise.resolve({ spoken: false });
+  if (resumeTimer != null && typeof window !== "undefined") window.clearInterval(resumeTimer);
+  resumeTimer = null;
+}
+
+function liveVoices(): VoiceInfo[] {
+  if (ttsHost) return ttsHost.getVoices();
+  if (!ttsSupported) return [];
+  const list = voices.length ? voices : window.speechSynthesis.getVoices();
+  return list.map((v) => ({ lang: v.lang, name: v.name }));
+}
+
+export function ttsCancelPauseMs(userAgent: string, platform = "", maxTouchPoints = 0): number {
+  const ios = /iPad|iPhone|iPod/i.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
+  return ios ? 80 : 0;
+}
+
+function hostEnv() {
+  if (ttsHost) {
+    return {
+      ua: ttsHost.userAgent ?? "",
+      platform: ttsHost.platform ?? "",
+      maxTouchPoints: ttsHost.maxTouchPoints ?? 0,
+    };
+  }
+  if (typeof navigator === "undefined") return { ua: "", platform: "", maxTouchPoints: 0 };
+  return { ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints ?? 0 };
+}
+
+function likelyIOS(): boolean {
+  const env = hostEnv();
+  return ttsCancelPauseMs(env.ua, env.platform, env.maxTouchPoints) > 0;
+}
+
+export function pickVoiceFrom(
+  list: VoiceInfo[],
+  lang: string,
+  gender: "male" | "female" | "default" = "default",
+): VoiceInfo | null {
+  const prefix = lang.slice(0, 2).toLowerCase();
+  const langVoices = list.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  if (langVoices.length === 0) return null;
+
+  const googleVoices = langVoices.filter((v) => /google/i.test(v.name));
+  const microsoftVoices = langVoices.filter((v) => /microsoft/i.test(v.name));
+  const pool = googleVoices.length > 0 ? googleVoices : microsoftVoices.length > 0 ? microsoftVoices : langVoices;
+
+  if (gender === "default") {
+    if (lang.toLowerCase() === "en-us") {
+      const usVoice = pool.find((v) => v.lang.toLowerCase() === "en-us");
+      if (usVoice) return usVoice;
+    }
+    return pool[0];
+  }
+
+  const maleKeywords = ["male", "man", "david", "mark", "daniel", "james", "alex", "fred", "tom", "george", "rishi", "guy"];
+  const femaleKeywords = ["female", "woman", "zira", "susan", "samantha", "karen", "victoria", "fiona", "moira", "tessa", "linda", "kate"];
+  const keywords = gender === "male" ? maleKeywords : femaleKeywords;
+  const match = pool.find((v) => keywords.some((k) => v.name.toLowerCase().includes(k)));
+  if (!match && pool.length > 1) return gender === "male" ? pool[0] : pool[Math.min(1, pool.length - 1)];
+  return match || pool[0];
+}
+
+export function planSpeech(
+  text: string,
+  opts: { lang?: string; gender?: "male" | "female" | "default" },
+  list: VoiceInfo[],
+): { action: "speak"; lang: string; text: string; voice: VoiceInfo | null } | { action: "skip"; reason: "empty" | "no-en-voice" } {
+  if (!text.trim()) return { action: "skip", reason: "empty" };
+  const lang = opts.lang ?? "en-US";
+  const gender = opts.gender ?? "default";
+  const isEn = lang.toLowerCase().startsWith("en");
+  let processed = text;
+  if (isEn) processed = text.replace(/\./g, "... ").replace(/,/g, ",, ");
+  const voice = pickVoiceFrom(list, lang, gender);
+  if (isEn && !voice) return { action: "skip", reason: "no-en-voice" };
+  return { action: "speak", lang, text: processed, voice };
+}
+
+export function decideSpeakStart(busy: boolean, interrupt: boolean): SpeakStart {
+  if (!busy) return "speak";
+  return interrupt ? "cancel-then-speak" : "queue";
+}
+
+export function countsAsPronunciation(source: SpeakSource): boolean {
+  return source === "voice";
+}
+
+export function noEnglishVoiceHelp(): { title: string; desc: string } {
+  return {
+    title: "Нет английского голоса",
+    desc: "Телефон умеет говорить только по-русски, а английские слова так звучат неправильно. Смотри слово на экране.",
+  };
+}
+
+export function sttHelp(kind: SttHelpKind): { title: string; desc: string } {
+  if (kind === "unsupported") {
+    return {
+      title: "Этот телефон не слышит голос",
+      desc: "Напиши слово в поле ниже — так тоже можно!",
+    };
+  }
+  if (kind === "denied") {
+    return {
+      title: "Микрофон закрыт",
+      desc: "Разреши его в настройках телефона или напиши слово ниже.",
+    };
+  }
+  return {
+    title: "Микрофон не ответил",
+    desc: "Попробуй ещё раз или напиши слово.",
+  };
+}
+
+function noteNoEnglishVoice(): void {
+  if (skippedEnOnce) return;
+  skippedEnOnce = true;
+  skipHandler?.("no-en-voice");
+}
+
+function stopResumeWatch(): void {
+  if (resumeTimer == null) return;
+  if (typeof window !== "undefined") window.clearInterval(resumeTimer);
+  resumeTimer = null;
+}
+
+function startResumeWatch(): void {
+  stopResumeWatch();
+  if (!likelyIOS()) return;
+  const tick = () => {
+    try {
+      if (ttsHost) {
+        if (ttsHost.paused) ttsHost.resume();
+        return;
+      }
+      if (ttsSupported && window.speechSynthesis.paused) window.speechSynthesis.resume();
+    } catch { /* noop */ }
+  };
+  if (typeof window === "undefined") return;
+  resumeTimer = window.setInterval(tick, 250);
+}
+
+function hardCancel(): void {
+  activeToken = null;
+  stopResumeWatch();
+  try {
+    if (ttsHost) ttsHost.cancel();
+    else if (ttsSupported) window.speechSynthesis.cancel();
+  } catch { /* noop */ }
+}
+
+export function stopSpeaking() {
+  hardCancel();
+  speakQueue = Promise.resolve({ spoken: false });
+}
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined") window.setTimeout(resolve, ms);
+    else resolve();
+  });
+}
+
+function speakViaBrowser(job: {
+  text: string;
+  lang: string;
+  voiceName: string | null;
+  rate: number;
+  pitch: number;
+  volume: number;
+  onend: () => void;
+  onerror: () => void;
+}): void {
+  const u = new SpeechSynthesisUtterance(job.text);
+  u.lang = job.lang;
+  if (job.voiceName) {
+    const raw = (voices.length ? voices : window.speechSynthesis.getVoices()).find((v) => v.name === job.voiceName);
+    if (raw) u.voice = raw;
+  }
+  u.rate = job.rate;
+  u.pitch = job.pitch;
+  u.volume = job.volume;
+  u.onend = job.onend;
+  u.onerror = job.onerror;
+  window.speechSynthesis.speak(u);
+}
+
+async function speakNow(text: string, opts: SpeakOpts): Promise<SpeakResult> {
+  if (!text) return { spoken: false, reason: "empty" };
+  const hasEngine = Boolean(ttsHost) || ttsSupported;
+  if (!hasEngine) return { spoken: false, reason: "no-tts" };
+  const plan = planSpeech(text, opts, liveVoices());
+  if (plan.action === "skip") {
+    if (plan.reason === "no-en-voice") noteNoEnglishVoice();
+    return { spoken: false, reason: plan.reason };
+  }
+  const env = hostEnv();
+  const pauseMs = ttsCancelPauseMs(env.ua, env.platform, env.maxTouchPoints);
+  const token = {};
+  activeToken = token;
+  const rate = opts.rate ?? 0.85;
+  const pitch = plan.lang.toLowerCase().startsWith("en") ? 1.0 : 1.05;
+  const volume = opts.volume ?? 1.0;
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (spoken: boolean, reason?: SpeakResult["reason"]) => {
+      if (settled) return;
+      settled = true;
+      if (activeToken === token) activeToken = null;
+      stopResumeWatch();
+      resolve({ spoken, reason });
+    };
+    startResumeWatch();
+    try {
+      const job = {
+        text: plan.text,
+        lang: plan.lang,
+        voiceName: plan.voice?.name ?? null,
+        rate,
+        pitch,
+        volume,
+        onend: () => done(true),
+        onerror: () => done(false),
+      };
+      if (ttsHost) ttsHost.speak(job);
+      else speakViaBrowser(job);
+      const safety = Math.min(30000, 2000 + plan.text.length * 180);
+      if (typeof window !== "undefined") window.setTimeout(() => done(true), safety);
+      else if (pauseMs === 0) { /* node tests without timers settle via onend */ }
+    } catch {
+      done(false);
+    }
+  });
+}
+
+export function speak(text: string, opts: SpeakOpts = {}): Promise<SpeakResult> {
+  const interrupt = opts.interrupt ?? true;
+  const go = async (): Promise<SpeakResult> => {
+    if (interrupt) {
+      const env = hostEnv();
+      const pause = ttsCancelPauseMs(env.ua, env.platform, env.maxTouchPoints);
+      if (pause > 0) await delay(pause);
+    }
+    return speakNow(text, opts);
+  };
+  if (interrupt) {
+    hardCancel();
+    speakQueue = go();
+    return speakQueue;
+  }
+  const next = speakQueue.then(go, go);
+  speakQueue = next;
+  return next;
+}
+
+export function unlockTtsFromGesture(): void {
+  if (ttsUnlocked) return;
+  ttsUnlocked = true;
+  if (!ttsSupported && !ttsHost) return;
+  try {
+    if (ttsHost) {
+      ttsHost.speak({
+        text: " ",
+        lang: "en-US",
+        voiceName: null,
+        rate: 1,
+        pitch: 1,
+        volume: 0,
+        onend: () => undefined,
+        onerror: () => undefined,
+      });
+      ttsHost.cancel();
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+    window.speechSynthesis.cancel();
+  } catch { /* noop */ }
+}
 
 function getSR(): (new () => SR) | null {
   if (typeof window === "undefined") return null;
@@ -115,8 +376,8 @@ export function startListening(opts: {
   onInterim?: (text: string) => void;
   onEnd: () => void;
   onError?: (err: string) => void;
-}): { stop: () => void } | null {
-  const Ctor = getSR();
+}, Recognition?: (new () => SR) | null): { stop: () => void } | null {
+  const Ctor = Recognition === undefined ? getSR() : Recognition;
   if (!Ctor) return null;
   let rec: SR;
   try { rec = new Ctor(); } catch { return null; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DICT_EN, DICT_RU, GRAMMAR_TIPS, SENTENCES } from "../game/content";
-import { speak, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
+import { speak, startListening, sttHelp, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
 import type { ChatMsg, GameState, Toast } from "../game/types";
 import VoicePractice from "./VoicePractice";
 import { IconMic, IconSend, IconSpeaker, VoltRobot } from "./icons";
@@ -85,8 +85,18 @@ function TalkChat({ state, onAppend, onToast }: { state: GameState; onAppend: (m
 
   const toggleMic = () => {
     if (listening) { recRef.current?.stop(); setListening(false); return; }
-    const rec = startListening({ lang: "ru-RU", onInterim: setInterim, onFinal: (text) => { setInterim(text); setListening(false); processInput(text); }, onEnd: () => setListening(false), onError: (err) => { setListening(false); if (err !== "aborted" && err !== "no-speech") onToast({ title: "Микрофон не отвечает", tone: "pink" }); } });
-    if (!rec) { onToast({ title: "Браузер не умеет слушать", tone: "pink" }); return; }
+    const rec = startListening({
+      lang: "ru-RU",
+      onInterim: setInterim,
+      onFinal: (text) => { setInterim(text); setListening(false); processInput(text); },
+      onEnd: () => setListening(false),
+      onError: (err) => {
+        setListening(false);
+        if (err === "not-allowed" || err === "service-not-allowed") onToast({ ...sttHelp("denied"), tone: "pink" });
+        else if (err !== "aborted" && err !== "no-speech") onToast({ ...sttHelp("failed"), tone: "pink" });
+      },
+    });
+    if (!rec) { onToast({ ...sttHelp("unsupported"), tone: "pink" }); return; }
     recRef.current = rec; setListening(true); setInterim("");
   };
 
@@ -105,7 +115,7 @@ function TalkChat({ state, onAppend, onToast }: { state: GameState; onAppend: (m
           <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && processInput(input)} placeholder="Напиши сообщение..." className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-sm text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors" />
           <NeonButton tone="cyan" onClick={() => processInput(input)} disabled={!input.trim()}><IconSend className="w-4 h-4" /></NeonButton>
         </div>
-        {!sttSupported && <p className="text-white/30 font-bold text-[10px] mt-2 text-center">Микрофон недоступен в этом браузере</p>}
+        {!sttSupported && <p className="text-white/30 font-bold text-[10px] mt-2 text-center">{sttHelp("unsupported").desc}</p>}
       </div>
     </div>
   );

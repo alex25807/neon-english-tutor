@@ -14,7 +14,7 @@ import { skinForGrade } from "./curriculum";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, projectRemaining, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
-import { stopSpeaking } from "./game/speech";
+import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
 import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
@@ -44,6 +44,11 @@ export default function App() {
     return () => document.documentElement.classList.remove("skin-efir");
   }, [state.skin]);
   useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    const unlock = () => unlockTtsFromGesture();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
   useEffect(() => {
     const initial = parseHash(window.location.hash);
     if (initial === "play" || !window.location.hash) writeHash("map", "replace");
@@ -79,6 +84,13 @@ export default function App() {
   }, []);
 
   const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
+  useEffect(() => {
+    setSpeechSkipHandler(() => {
+      const msg = noEnglishVoiceHelp();
+      pushToast({ title: msg.title, desc: msg.desc, tone: "cyan" });
+    });
+    return () => setSpeechSkipHandler(null);
+  }, []);
 
   const handleOnboarding = (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => {
     setState((s) => {

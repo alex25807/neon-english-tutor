@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { pickBestHeard, speak, startListening, sttSupported, stopSpeaking, ttsSupported } from "../game/speech";
+import { countsAsPronunciation, pickBestHeard, speak, startListening, sttHelp, sttSupported, stopSpeaking, ttsSupported, type SpeakSource } from "../game/speech";
 import {
   firstSpeakPrompt,
   nextSpeakPrompt,
@@ -50,8 +50,8 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
   const playPrompt = async (p = prompt) => {
     if (!ttsSupported) return;
     stopSpeaking();
-    if (state.settings.voltTalks) await speak(introLine(p), { lang: "ru-RU", rate: state.settings.rate + 0.1, gender: state.settings.voiceGender });
-    if (state.settings.voiceOn) speak(p.en, { rate: state.settings.rate, gender: state.settings.voiceGender });
+    if (state.settings.voltTalks) void speak(introLine(p), { lang: "ru-RU", rate: state.settings.rate + 0.1, gender: state.settings.voiceGender, interrupt: false });
+    if (state.settings.voiceOn) void speak(p.en, { rate: state.settings.rate, gender: state.settings.voiceGender, interrupt: false });
   };
 
   const goNext = (kind: "mix" | SpeakKind = focus) => {
@@ -74,7 +74,7 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
     goNext(next);
   };
 
-  const judge = (raw: string) => {
+  const judge = (raw: string, source: SpeakSource) => {
     const text = raw.trim();
     if (!text || judged.current) return;
     if (promptRef.current.kind === "pair" && !pairChoice) return;
@@ -100,7 +100,7 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
       { id: uid(), from: "me", text: best, at: Date.now() },
       { id: uid(), from: "volt", text: `${fb.text} (${target} — ${promptRef.current.ru})`, at: Date.now() },
     ]);
-    if (fb.ok && (fb.stars === 2 || fb.stars === 3)) onSpeakSuccess(fb.stars);
+    if (countsAsPronunciation(source) && fb.ok && (fb.stars === 2 || fb.stars === 3)) onSpeakSuccess(fb.stars);
     if (fb.ok && ttsSupported && state.settings.voiceOn) speak(target, { rate: state.settings.rate, gender: state.settings.voiceGender });
     else if (!fb.ok && ttsSupported && state.settings.voltTalks) speak(fb.text, { lang: "ru-RU", rate: state.settings.rate + 0.1, gender: state.settings.voiceGender });
   };
@@ -117,7 +117,7 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
   const toggleMic = () => {
     if (listening) { recRef.current?.stop(); setListening(false); return; }
     if (prompt.kind === "pair" && !pairChoice) { onToast({ title: "Сначала выбери слово", desc: "Какое из двух ты услышал?", tone: "pink" }); return; }
-    if (!sttSupported) { onToast({ title: "Браузер не умеет слушать", desc: "Напиши фразу вручную", tone: "pink" }); return; }
+    if (!sttSupported) { onToast({ ...sttHelp("unsupported"), tone: "pink" }); return; }
     stopSpeaking();
     judged.current = false;
     setResult(null);
@@ -129,16 +129,16 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
         setInterim("");
         setListening(false);
         const best = pickBestHeard(promptRef.current.en, text, alts ?? []);
-        judge(best);
+        judge(best, "voice");
       },
       onEnd: () => setListening(false),
       onError: (err) => {
         setListening(false);
-        if (err === "not-allowed" || err === "service-not-allowed") onToast({ title: "Нет доступа к микрофону", desc: "Разреши микрофон или напиши фразу", tone: "pink" });
-        else if (err !== "aborted" && err !== "no-speech") onToast({ title: "Микрофон не отвечает", desc: "Напиши фразу вручную", tone: "pink" });
+        if (err === "not-allowed" || err === "service-not-allowed") onToast({ ...sttHelp("denied"), tone: "pink" });
+        else if (err !== "aborted" && err !== "no-speech") onToast({ ...sttHelp("failed"), tone: "pink" });
       },
     });
-    if (!rec) { onToast({ title: "Браузер не умеет слушать", desc: "Напиши фразу вручную", tone: "pink" }); return; }
+    if (!rec) { onToast({ ...sttHelp("unsupported"), tone: "pink" }); return; }
     recRef.current = rec;
     setListening(true);
     setInterim("");
@@ -220,7 +220,7 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
                 </button>
               </div>
               <div className="mt-4 min-h-8 font-extrabold text-sm">
-                {listening ? <span className="text-neon">{interim ? `Слышу: «${interim}»` : "Слушаю... говори по-английски!"}</span> : !sttSupported ? <span className="text-white/40 text-xs">Микрофон недоступен — напиши фразу ниже</span> : <span className="text-white/45">{prompt.kind === "dictation" ? "Нажми микрофон или напиши, что услышал" : "Нажми микрофон и повтори фразу"}</span>}
+                {listening ? <span className="text-neon">{interim ? `Слышу: «${interim}»` : "Слушаю... говори по-английски!"}</span> : !sttSupported ? <span className="text-white/40 text-xs">{sttHelp("unsupported").desc}</span> : <span className="text-white/45">{prompt.kind === "dictation" ? "Нажми микрофон или напиши, что услышал" : "Нажми микрофон и повтори фразу"}</span>}
               </div>
             </>
           )}
@@ -240,11 +240,11 @@ export default function VoicePractice({ state, onAppend, onToast, onSpeakSuccess
               <input
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && typed.trim() && judge(typed)}
+                onKeyDown={(e) => e.key === "Enter" && typed.trim() && judge(typed, "typed")}
                 placeholder={prompt.kind === "dictation" ? "…напиши, что услышал" : "…или напиши фразу"}
                 className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-sm text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors"
               />
-              <NeonButton tone="cyan" onClick={() => typed.trim() && judge(typed)} disabled={!typed.trim()}>ОК</NeonButton>
+              <NeonButton tone="cyan" onClick={() => typed.trim() && judge(typed, "typed")} disabled={!typed.trim()}>ОК</NeonButton>
             </div>
           )}
         </div>

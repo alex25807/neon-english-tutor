@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { speechMatches, speak, startListening, sttSupported } from "../game/speech";
+import { speechMatches, speak, startListening, sttHelp, sttSupported, type SpeakSource } from "../game/speech";
 import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
 import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
 import LessonScene from "./LessonScene";
@@ -73,23 +73,32 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
   );
 }
 
-export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: MonologuePrompt; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
+export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: MonologuePrompt; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string, source?: SpeakSource) => void }) {
   const expected = prompt.tiles.join(" ");
   const [pool, setPool] = useState(() => [...prompt.tiles].sort((a, b) => a.localeCompare(b)));
   const [built, setBuilt] = useState<string[]>([]);
   const [heard, setHeard] = useState("");
+  const [micHint, setMicHint] = useState("");
 
   const listen = () => {
-    if (!sttSupported) return;
-    startListening({
+    if (!sttSupported) {
+      setMicHint(sttHelp("unsupported").desc);
+      return;
+    }
+    const rec = startListening({
       lang: "en-US",
       onFinal: (text) => {
         setHeard(text);
         const hit = prompt.keys.filter((k) => speechMatches(k, text) || text.toLowerCase().includes(k.toLowerCase())).length;
-        if (hit >= Math.min(3, prompt.keys.length)) onDone(true, `Сказано: «${text}»`);
+        if (hit >= Math.min(3, prompt.keys.length)) onDone(true, `Сказано: «${text}»`, "voice");
       },
       onEnd: () => {},
+      onError: (err) => {
+        if (err === "not-allowed" || err === "service-not-allowed") setMicHint(sttHelp("denied").desc);
+        else if (err !== "aborted" && err !== "no-speech") setMicHint(sttHelp("failed").desc);
+      },
     });
+    if (!rec) setMicHint(sttHelp("unsupported").desc);
   };
 
   return (
@@ -110,11 +119,10 @@ export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: Monolo
       <button onClick={() => speak(expected, { rate, gender })} className="btn-arcade mt-4 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
         <IconSpeaker className="w-4 h-4" /> Послушать образец
       </button>
-      {sttSupported && (
-        <button onClick={listen} className="btn-arcade mt-2 ml-2 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-pinky/50 text-pinky font-extrabold text-sm">
-          <IconMic className="w-4 h-4" /> Сказать 4 фразы
-        </button>
-      )}
+      <button onClick={listen} className="btn-arcade mt-2 ml-2 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-pinky/50 text-pinky font-extrabold text-sm">
+        <IconMic className="w-4 h-4" /> Сказать 4 фразы
+      </button>
+      {(micHint || !sttSupported) && <div className="text-white/50 font-bold text-xs mt-2">{micHint || sttHelp("unsupported").desc}</div>}
       {heard && <div className="text-white/50 font-bold text-xs mt-2">Услышал: {heard}</div>}
       <div className="mt-6">
         <NeonButton
@@ -123,7 +131,7 @@ export function MonologueTask({ prompt, rate, gender, onDone }: { prompt: Monolo
           disabled={built.length !== prompt.tiles.length}
           onClick={() => {
             const ok = built.join(" ") === expected;
-            onDone(ok, ok ? expected : expected);
+            onDone(ok, ok ? expected : expected, "typed");
           }}
         >
           Проверить

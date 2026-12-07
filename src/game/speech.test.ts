@@ -1,5 +1,26 @@
-import { describe, expect, it } from "vitest";
-import { normalizeSpoken, pickBestHeard, pronunciationScore, speechMatches } from "./speech";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  countsAsPronunciation,
+  decideSpeakStart,
+  noEnglishVoiceHelp,
+  normalizeSpoken,
+  pickBestHeard,
+  pickVoiceFrom,
+  planSpeech,
+  pronunciationScore,
+  resetSpeechRuntime,
+  setSpeechSkipHandler,
+  setTtsHostForTests,
+  speak,
+  speechMatches,
+  startListening,
+  sttHelp,
+  ttsCancelPauseMs,
+} from "./speech";
+
+afterEach(() => {
+  resetSpeechRuntime();
+});
 
 describe("normalizeSpoken", () => {
   it("strips punctuation and extra spaces", () => {
@@ -75,5 +96,158 @@ describe("pronunciationScore", () => {
 describe("pickBestHeard", () => {
   it("picks the alternative closest to the target", () => {
     expect(pickBestHeard("hello", "yellow", ["hello", "halo"])).toBe("hello");
+  });
+});
+
+describe("phone voice degrade", () => {
+  const ruOnly = [{ lang: "ru-RU", name: "Milena" }];
+  const enGb = [{ lang: "en-GB", name: "Daniel" }, { lang: "ru-RU", name: "Milena" }];
+
+  it("picks any English voice, not a Russian one", () => {
+    expect(pickVoiceFrom(enGb, "en-US")?.name).toBe("Daniel");
+    expect(pickVoiceFrom(enGb, "en-GB")?.lang.toLowerCase().startsWith("en")).toBe(true);
+    expect(pickVoiceFrom(ruOnly, "en-US")).toBeNull();
+  });
+
+  it("plans a skip when English would be read by a Russian voice", () => {
+    expect(planSpeech("hello", {}, ruOnly)).toEqual({ action: "skip", reason: "no-en-voice" });
+    const planned = planSpeech("hello", {}, enGb);
+    expect(planned.action).toBe("speak");
+    if (planned.action === "speak") expect(planned.voice?.name).toBe("Daniel");
+  });
+
+  it("still plans Russian Volt lines without an English voice", () => {
+    const planned = planSpeech("Поехали!", { lang: "ru-RU" }, ruOnly);
+    expect(planned.action).toBe("speak");
+  });
+
+  it("queues the next phrase instead of cutting it when not interrupting", () => {
+    expect(decideSpeakStart(true, false)).toBe("queue");
+    expect(decideSpeakStart(true, true)).toBe("cancel-then-speak");
+    expect(decideSpeakStart(false, true)).toBe("speak");
+  });
+
+  it("pauses after cancel on iOS so Safari does not freeze", () => {
+    expect(ttsCancelPauseMs("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(80);
+    expect(ttsCancelPauseMs("Mozilla/5.0", "MacIntel", 5)).toBe(80);
+    expect(ttsCancelPauseMs("Mozilla/5.0 (Windows NT 10.0; Chrome/120)")).toBe(0);
+  });
+
+  it("does not count a typed answer as pronunciation XP", () => {
+    expect(countsAsPronunciation("typed")).toBe(false);
+    expect(countsAsPronunciation("voice")).toBe(true);
+  });
+
+  it("explains silence and a missing mic in kid language", () => {
+    expect(noEnglishVoiceHelp().title).toMatch(/голоса/i);
+    expect(sttHelp("unsupported").desc).toMatch(/напиши/i);
+    expect(sttHelp("denied").title).toMatch(/микрофон/i);
+  });
+
+  it("skips English TTS and notifies once when no en voice exists", async () => {
+    const spoken: string[] = [];
+    const skip = vi.fn();
+    setTtsHostForTests({
+      getVoices: () => ruOnly,
+      cancel: () => undefined,
+      resume: () => undefined,
+      paused: false,
+      speak: (job) => { spoken.push(job.text); job.onend(); },
+    });
+    setSpeechSkipHandler(skip);
+    const first = await speak("hello", { interrupt: true });
+    const second = await speak("cat", { interrupt: true });
+    expect(first).toEqual({ spoken: false, reason: "no-en-voice" });
+    expect(second.reason).toBe("no-en-voice");
+    expect(spoken).toEqual([]);
+    expect(skip).toHaveBeenCalledTimes(1);
+  });
+
+  it("speaks English with an en-GB voice through the mock synth", async () => {
+    const spoken: { text: string; voiceName: string | null }[] = [];
+    setTtsHostForTests({
+      getVoices: () => enGb,
+      cancel: () => undefined,
+      resume: () => undefined,
+      paused: false,
+      speak: (job) => { spoken.push({ text: job.text, voiceName: job.voiceName }); job.onend(); },
+    });
+    const result = await speak("hello", { interrupt: true });
+    expect(result.spoken).toBe(true);
+    expect(spoken[0]?.voiceName).toBe("Daniel");
+  });
+
+  it("queues English after Russian on the mock synth", async () => {
+    const order: string[] = [];
+    const pending: Array<() => void> = [];
+    setTtsHostForTests({
+      getVoices: () => enGb,
+      cancel: () => undefined,
+      resume: () => undefined,
+      paused: false,
+      speak: (job) => { pending.push(() => { order.push(job.lang); job.onend(); }); },
+    });
+    const ru = speak("Привет", { lang: "ru-RU", interrupt: true });
+    const en = speak("hello", { interrupt: false });
+    expect(pending).toHaveLength(1);
+    pending[0]();
+    await ru;
+    expect(pending).toHaveLength(2);
+    pending[1]();
+    await en;
+    expect(order).toEqual(["ru-RU", "en-US"]);
+  });
+
+  it("starts SpeechRecognition from a mock and reports a final transcript", () => {
+    const finals: string[] = [];
+    class FakeRec {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; length: number; 0: { transcript: string } }> }) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: { error?: string }) => void) | null = null;
+      start() {
+        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, length: 1, 0: { transcript: "hello" } }] });
+        this.onend?.();
+      }
+      stop() {}
+      abort() {}
+    }
+    const handle = startListening({
+      lang: "en-US",
+      onFinal: (text) => finals.push(text),
+      onEnd: () => undefined,
+    }, FakeRec as unknown as NonNullable<Parameters<typeof startListening>[1]>);
+    expect(handle).not.toBeNull();
+    expect(finals).toEqual(["hello"]);
+  });
+
+  it("reports a denied microphone through the mock recognizer", () => {
+    const errors: string[] = [];
+    class DeniedRec {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: { error?: string }) => void) | null = null;
+      start() { this.onerror?.({ error: "not-allowed" }); }
+      stop() {}
+      abort() {}
+    }
+    startListening({
+      lang: "en-US",
+      onFinal: () => undefined,
+      onEnd: () => undefined,
+      onError: (err) => errors.push(err),
+    }, DeniedRec as unknown as NonNullable<Parameters<typeof startListening>[1]>);
+    expect(errors).toEqual(["not-allowed"]);
+  });
+
+  it("returns null when SpeechRecognition is missing", () => {
+    expect(startListening({ lang: "en-US", onFinal: () => undefined, onEnd: () => undefined }, null)).toBeNull();
   });
 });
