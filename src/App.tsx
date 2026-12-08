@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ChatPanel from "./components/ChatPanel";
 import CorruptSaveScreen from "./components/CorruptSaveScreen";
+import SaveQuotaBanner from "./components/SaveQuotaBanner";
 import Hud from "./components/Hud";
 import Onboarding from "./components/Onboarding";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
@@ -45,6 +46,7 @@ export default function App() {
   const [resetConfirm, setResetConfirm] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
   const [leaveQuestConfirm, setLeaveQuestConfirm] = useState(false);
+  const [saveBlocked, setSaveBlocked] = useState(false);
   const toastId = useRef(0);
   const activeRef = useRef(active);
   const inProgressRef = useRef(false);
@@ -52,7 +54,15 @@ export default function App() {
 
   useEffect(() => {
     if (corruptRaw !== null) return;
-    saveState(state);
+    const result = saveState(state);
+    if (result.ok) {
+      setSaveBlocked(false);
+      if (result.trimmed && result.state.chat.length < state.chat.length) {
+        setState(result.state);
+      }
+      return;
+    }
+    if (result.reason === "quota") setSaveBlocked(true);
   }, [state, corruptRaw]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   useEffect(() => {
@@ -231,12 +241,17 @@ export default function App() {
     );
   }
 
-  if (!state.profile) return (<><SpaceBg /><Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} /></>);
+  const quotaBanner = saveBlocked
+    ? <SaveQuotaBanner onDownload={() => downloadText(`neon-english-${state.profile?.name ?? "hero"}.json`, exportState(state))} />
+    : null;
+
+  if (!state.profile) return (<><SpaceBg />{quotaBanner}<Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} /></>);
 
   return (
     <div className="min-h-screen bg-space relative">
       <SpaceBg />
       {levelUpFx && <Confetti count={60} />}
+      {quotaBanner}
       <ToastHost toasts={toasts} />
       {!active ? (
         <>
