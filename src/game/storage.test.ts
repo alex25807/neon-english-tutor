@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { CHAT_QUOTA_KEEP, defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveState, todayStr, yesterdayStr } from "./storage";
+import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, yesterdayStr } from "./storage";
 import type { GameState } from "./types";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -85,6 +85,53 @@ describe("import / hydrate", () => {
     expect(parseImportedState("{")).toBeNull();
     expect(parseImportedState(JSON.stringify({ v: 2 }))).toBeNull();
     expect(parseImportedState(JSON.stringify({ v: 1, profile: "nope" }))).toBeNull();
+    expect(parseImportedState(JSON.stringify({ v: 1 }))).toBeNull();
+    expect(parseImportedState(JSON.stringify({ v: 1, profile: { name: "Мира", avatar: 0 } }))).toBeNull();
+  });
+
+  it("rejects a wipe file and keeps the current save unless confirm is true", () => {
+    expect(parseImportedState(JSON.stringify({ v: 1 }))).toBeNull();
+    const current = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 240, quests: { "u2-write": { stars: 3, done: 1 } } };
+    const incoming = parseImportedState(exportState({
+      ...defaultState(),
+      profile: { name: "Лёва", avatar: 1 },
+      xp: 10,
+      quests: { "u1-season": { stars: 1, done: 1 } },
+    }));
+    expect(incoming?.profile?.name).toBe("Лёва");
+    expect(commitImportedSave(current, incoming, false)).toBe(current);
+    expect(commitImportedSave(current, incoming, false).xp).toBe(240);
+    expect(commitImportedSave(current, null, true)).toBe(current);
+    const applied = commitImportedSave(current, incoming, true);
+    expect(applied.profile?.name).toBe("Лёва");
+    expect(applied.xp).toBe(10);
+    expect(applied).not.toBe(current);
+  });
+
+  it("imports a migratable old export with named profile and quests", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      profile: { name: "Лёва", avatar: 0 },
+      xp: 240,
+      coins: 18,
+      quests: {
+        "family-2": { stars: 2, done: 1 },
+        "u2-words": { stars: 1, done: 1 },
+      },
+      cards: { "greet-hello": { box: 3, due: 9, lapses: 0, seen: 4, correct: 4 } },
+    });
+    const next = parseImportedState(raw);
+    expect(next?.profile?.name).toBe("Лёва");
+    expect(next?.projectGate).toBe("write");
+    expect(next?.projectGranted.unit2).toBe(true);
+    expect(next?.quests["family-2"]).toEqual({ stars: 2, done: 1 });
+    expect(saveProgressSummary(next!).quests).toBe(2);
+    expect(saveProgressSummary(next!).stars).toBe(3);
+  });
+
+  it("rejects a #24 broken download blob", () => {
+    expect(parseImportedState("{")).toBeNull();
+    expect(parseImportedState("null")).toBeNull();
   });
 
   it("keeps XP, volts, cards and old quest ids, and copies aliased progress", () => {

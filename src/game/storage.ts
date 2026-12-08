@@ -128,15 +128,60 @@ export function loadState(hydrate: (parsed: Partial<GameState>) => GameState = h
   }
 }
 
+function isQuestProgress(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const q = value as { stars?: unknown; done?: unknown };
+  return typeof q.stars === "number" && Number.isFinite(q.stars) && typeof q.done === "number" && Number.isFinite(q.done);
+}
+
+function isCardState(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const c = value as Record<string, unknown>;
+  return ["box", "due", "lapses", "seen", "correct"].every((k) => typeof c[k] === "number" && Number.isFinite(c[k] as number));
+}
+
+/**
+ * Import gate. A real export always has `v: 1`, a named profile, and a `quests`
+ * object (empty `{}` is fine). `{ "v": 1 }` and name-only files are rejected.
+ */
 export function parseImportedState(raw: string): GameState | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<GameState>;
-    if (!parsed || typeof parsed !== "object" || parsed.v !== 1) return null;
-    if (parsed.profile != null && (typeof parsed.profile !== "object" || typeof parsed.profile.name !== "string")) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isSaveRecord(parsed) || parsed.v !== 1) return null;
+    const profile = parsed.profile;
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
+    const named = profile as { name?: unknown; avatar?: unknown };
+    if (typeof named.name !== "string" || !named.name.trim()) return null;
+    if (named.avatar != null && (typeof named.avatar !== "number" || !Number.isFinite(named.avatar))) return null;
+    if (parsed.quests == null || typeof parsed.quests !== "object" || Array.isArray(parsed.quests)) return null;
+    if (!Object.values(parsed.quests).every(isQuestProgress)) return null;
+    if (parsed.cards != null) {
+      if (typeof parsed.cards !== "object" || Array.isArray(parsed.cards)) return null;
+      if (!Object.values(parsed.cards).every(isCardState)) return null;
+    }
+    if (parsed.xp != null && (typeof parsed.xp !== "number" || !Number.isFinite(parsed.xp))) return null;
+    if (parsed.coins != null && (typeof parsed.coins !== "number" || !Number.isFinite(parsed.coins))) return null;
     return hydrateState(parsed);
   } catch {
     return null;
   }
+}
+
+export function saveProgressSummary(s: GameState): { name: string; quests: number; stars: number } {
+  const name = s.profile?.name?.trim() || "герой";
+  let quests = 0;
+  let stars = 0;
+  for (const q of Object.values(s.quests)) {
+    if ((q.done ?? 0) > 0) quests += 1;
+    stars += Math.max(0, q.stars ?? 0);
+  }
+  return { name, quests, stars };
+}
+
+/** Apply an already-parsed import only after an explicit confirm. Cancel returns `current`. */
+export function commitImportedSave(current: GameState, incoming: GameState | null, accept: boolean): GameState {
+  if (!accept || !incoming) return current;
+  return incoming;
 }
 
 export function exportState(s: GameState): string {

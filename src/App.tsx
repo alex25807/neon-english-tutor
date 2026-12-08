@@ -17,11 +17,15 @@ import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
-import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr, type LoadResult } from "./game/storage";
+import { commitImportedSave, defaultState, exportState, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, type LoadResult } from "./game/storage";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
 function SpaceBg() {
   return (<div className="fixed inset-0 z-0 bg-space overflow-hidden pointer-events-none"><div className="stars" /><div className="stars2" /><div className="grid-floor" /></div>);
+}
+
+function formatSaveLine(s: { name: string; quests: number; stars: number }) {
+  return `${s.name} — квестов ${s.quests}, звёзд ${s.stars}`;
 }
 
 function downloadText(filename: string, text: string) {
@@ -47,6 +51,8 @@ export default function App() {
   const [exitConfirm, setExitConfirm] = useState(false);
   const [leaveQuestConfirm, setLeaveQuestConfirm] = useState(false);
   const [saveBlocked, setSaveBlocked] = useState(false);
+  const [importConfirm, setImportConfirm] = useState(false);
+  const [pendingImport, setPendingImport] = useState<GameState | null>(null);
   const toastId = useRef(0);
   const activeRef = useRef(active);
   const inProgressRef = useRef(false);
@@ -194,10 +200,29 @@ export default function App() {
   };
   const importProgress = (raw: string) => {
     const next = parseImportedState(raw);
-    if (!next) return false;
-    setState(next);
-    pushToast({ title: "Прогресс загружен", tone: "lime" });
+    if (!next) {
+      pushToast({ title: "Файл не подошёл", desc: "Нужен сохранённый JSON этой игры.", tone: "pink" });
+      return false;
+    }
+    setPendingImport(next);
+    setSettingsOpen(false);
+    setImportConfirm(true);
     return true;
+  };
+  const cancelImport = () => {
+    setImportConfirm(false);
+    setPendingImport(null);
+  };
+  const confirmImport = () => {
+    const next = commitImportedSave(state, pendingImport, true);
+    if (next === state) {
+      cancelImport();
+      return;
+    }
+    setState(next);
+    setImportConfirm(false);
+    setPendingImport(null);
+    pushToast({ title: "Прогресс загружен", tone: "lime" });
   };
   const buyHeart = () => {
     const next = buyExtraHeart(state);
@@ -277,6 +302,20 @@ export default function App() {
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
         <p className="text-white/70 font-bold text-sm mt-2">Это действие нельзя отменить!</p>
         <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => setResetConfirm(false)}>Оставить</NeonButton><NeonButton tone="pink" className="flex-1" onClick={doReset}>Сбросить</NeonButton></div>
+      </Modal>
+      <Modal open={importConfirm} onClose={cancelImport}>
+        <h3 className="font-display text-lg text-hot uppercase">Заменить прогресс?</h3>
+        {pendingImport && (
+          <div className="mt-3 space-y-2 text-sm font-bold text-white/80">
+            <p>Сейчас: {formatSaveLine(saveProgressSummary(state))}</p>
+            <p>В файле: {formatSaveLine(saveProgressSummary(pendingImport))}</p>
+          </div>
+        )}
+        <p className="text-white/70 font-bold text-sm mt-3">Живой сейв в этом браузере пропадёт, если нет скачанной копии.</p>
+        <div className="flex flex-col gap-3 mt-6">
+          <NeonButton tone="pink" className="w-full" onClick={confirmImport}>Заменить</NeonButton>
+          <NeonButton tone="dark" className="w-full" onClick={cancelImport}>Оставить</NeonButton>
+        </div>
       </Modal>
       <Modal open={leaveQuestConfirm} onClose={stayInQuest}>
         <h3 className="font-display text-lg text-white uppercase">Покинуть квест?</h3>
