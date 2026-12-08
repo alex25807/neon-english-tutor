@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, todayStr, yesterdayStr } from "./storage";
+import { CHAT_QUOTA_KEEP, defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveState, todayStr, yesterdayStr } from "./storage";
 import type { GameState } from "./types";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -13,7 +13,7 @@ function memoryStorage(init: Record<string, string> = {}) {
   const store = {
     getItem,
     setItem,
-    removeItem: (key: string) => { delete data[key]; },
+    removeItem: vi.fn((key: string) => { delete data[key]; }),
     clear: () => { for (const key of Object.keys(data)) delete data[key]; },
     get data() { return data; },
   };
@@ -270,5 +270,79 @@ describe("corrupt save load", () => {
     expect(store.getItem(SAVE_KEY)).toBe(raw);
     expect(store.getItem(SAVE_BACKUP_KEY)).toBe(raw);
     expect(store.setItem.mock.calls.some(([key]) => key === SAVE_KEY)).toBe(false);
+  });
+});
+
+function quotaError(): Error {
+  return Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError", code: 22 });
+}
+
+function bulkyChat(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `m-${i}`,
+    from: "me" as const,
+    text: `hello-${i}`,
+    at: i,
+  }));
+}
+
+describe("save quota", () => {
+  let store: ReturnType<typeof memoryStorage>;
+
+  beforeEach(() => {
+    store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("writes a normal save and reports ok", () => {
+    const state = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 40, coins: 7 };
+    const result = saveState(state);
+    expect(result.ok).toBe(true);
+    expect(result.reason).toBeUndefined();
+    expect(result.trimmed).toBeUndefined();
+    const stored = JSON.parse(store.getItem(SAVE_KEY)!) as { xp: number; coins: number };
+    expect(stored.xp).toBe(40);
+    expect(stored.coins).toBe(7);
+  });
+
+  it("retries after trimming chat when setItem throws QuotaExceededError", () => {
+    const state = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, chat: bulkyChat(40) };
+    store.setItem.mockImplementation((key: string, value: string) => {
+      if (key === SAVE_KEY) {
+        const parsed = JSON.parse(value) as { chat?: unknown[] };
+        if ((parsed.chat?.length ?? 0) > CHAT_QUOTA_KEEP) throw quotaError();
+      }
+      store.data[key] = String(value);
+    });
+    const result = saveState(state);
+    expect(result.ok).toBe(true);
+    expect(result.trimmed).toBe(true);
+    expect(result.state.chat).toHaveLength(CHAT_QUOTA_KEEP);
+    expect(result.state.chat[0].id).toBe("m-28");
+    const stored = JSON.parse(store.getItem(SAVE_KEY)!) as { chat: { id: string }[] };
+    expect(stored.chat).toHaveLength(CHAT_QUOTA_KEEP);
+    expect(store.setItem.mock.calls.filter(([key]) => key === SAVE_KEY).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("reports ok:false after cleanup when quota still fails", () => {
+    store.setItem(SAVE_BACKUP_KEY, "{");
+    store.setItem.mockImplementation((key: string, value: string) => {
+      if (key === SAVE_KEY) throw quotaError();
+      store.data[key] = String(value);
+    });
+    store.setItem.mockClear();
+    store.removeItem.mockClear();
+    const state = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, chat: bulkyChat(8) };
+    const result = saveState(state);
+    expect(result).toMatchObject({ ok: false, reason: "quota" });
+    expect(result.trimmed).toBe(true);
+    expect(result.droppedBackup).toBe(true);
+    expect(store.removeItem).toHaveBeenCalledWith(SAVE_BACKUP_KEY);
+    expect(store.setItem.mock.calls.some(([key]) => key === SAVE_KEY)).toBe(true);
+    expect(store.data[SAVE_KEY]).toBeUndefined();
   });
 });

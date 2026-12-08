@@ -6,6 +6,8 @@ import VoicePractice from "./VoicePractice";
 import { IconMic, IconSend, IconSpeaker, VoltRobot } from "./icons";
 import { Chip, NeonButton } from "./ui";
 
+export const CHAT_MSG_MAX = 120;
+
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 function exampleFor(en: string): { en: string; ru: string } | null {
   const s = SENTENCES.find((x) => x.en.toLowerCase().includes(en.toLowerCase()));
@@ -49,7 +51,7 @@ function TalkChat({ state, onAppend, onToast }: { state: GameState; onAppend: (m
   const myMsg = (text: string): ChatMsg => ({ id: uid(), from: "me", text, at: Date.now() });
 
   const processInput = (raw: string) => {
-    const text = raw.trim();
+    const text = raw.trim().slice(0, CHAT_MSG_MAX);
     if (!text) return;
     const msgs: ChatMsg[] = [myMsg(text)];
     const lower = text.toLowerCase();
@@ -112,7 +114,7 @@ function TalkChat({ state, onAppend, onToast }: { state: GameState; onAppend: (m
       <div className="px-4 py-3 border-t-2 border-edge bg-panel/50">
         <div className="flex gap-2">
           <button onClick={toggleMic} className={`btn-arcade w-12 h-12 rounded-xl border-2 flex items-center justify-center shrink-0 ${listening ? "bg-hot border-[#ff9bae] text-white" : "bg-panel2 border-edge text-white/60 hover:text-neon hover:border-neon/60"}`} aria-label="Говорить"><IconMic className="w-5 h-5" /></button>
-          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && processInput(input)} placeholder="Напиши сообщение..." className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-sm text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors" />
+          <input value={input} onChange={(e) => setInput(e.target.value.slice(0, CHAT_MSG_MAX))} onKeyDown={(e) => e.key === "Enter" && processInput(input)} maxLength={CHAT_MSG_MAX} placeholder="Напиши сообщение..." className="flex-1 bg-panel border-2 border-edge rounded-xl px-4 py-2.5 font-extrabold text-sm text-white placeholder:text-white/30 outline-none focus:border-neon transition-colors" />
           <NeonButton tone="cyan" onClick={() => processInput(input)} disabled={!input.trim()}><IconSend className="w-4 h-4" /></NeonButton>
         </div>
         {!sttSupported && <p className="text-white/30 font-bold text-[10px] mt-2 text-center">{sttHelp("unsupported").desc}</p>}

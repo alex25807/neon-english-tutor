@@ -143,8 +143,85 @@ export function exportState(s: GameState): string {
   return JSON.stringify(s);
 }
 
-export function saveState(s: GameState): void {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* noop */ }
+/** Keep a short recent thread if a full save hits quota. Chat is the usual bloat. */
+export const CHAT_QUOTA_KEEP = 12;
+
+export type SaveReason = "quota" | "unknown";
+export type SaveResult = {
+  ok: boolean;
+  reason?: SaveReason;
+  trimmed?: boolean;
+  droppedBackup?: boolean;
+  state: GameState;
+};
+
+function isQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { name?: string; code?: number };
+  return err.name === "QuotaExceededError" || err.name === "NS_ERROR_DOM_QUOTA_REACHED" || err.code === 22;
+}
+
+export function trimChat(s: GameState, keep: number): GameState {
+  if (s.chat.length <= keep) return s;
+  return { ...s, chat: s.chat.slice(-keep) };
+}
+
+function writeSave(s: GameState): void {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+}
+
+/**
+ * Persist the live save. On quota: shrink chat, then drop `.bak` (old corrupt
+ * snapshot, not live stars) and retry. Never used while the recovery screen is open.
+ */
+export function saveState(s: GameState): SaveResult {
+  let current = s;
+  let trimmed = false;
+  let droppedBackup = false;
+
+  const attempt = (): { ok: true } | { ok: false; reason: SaveReason } => {
+    try {
+      writeSave(current);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: isQuotaError(error) ? "quota" : "unknown" };
+    }
+  };
+
+  const first = attempt();
+  if (first.ok) return { ok: true, state: current };
+
+  if (first.reason !== "quota") return { ok: false, reason: first.reason, state: s };
+
+  if (current.chat.length > CHAT_QUOTA_KEEP) {
+    current = trimChat(current, CHAT_QUOTA_KEEP);
+    trimmed = true;
+    const afterSoft = attempt();
+    if (afterSoft.ok) return { ok: true, trimmed, state: current };
+    if (afterSoft.reason !== "quota") return { ok: false, reason: afterSoft.reason, trimmed, state: s };
+  }
+
+  if (current.chat.length > 0) {
+    current = trimChat(current, 0);
+    trimmed = true;
+    const afterEmpty = attempt();
+    if (afterEmpty.ok) return { ok: true, trimmed, state: current };
+    if (afterEmpty.reason !== "quota") return { ok: false, reason: afterEmpty.reason, trimmed, state: s };
+  }
+
+  try {
+    if (localStorage.getItem(SAVE_BACKUP_KEY) != null) {
+      localStorage.removeItem(SAVE_BACKUP_KEY);
+      droppedBackup = true;
+      const afterBak = attempt();
+      if (afterBak.ok) return { ok: true, trimmed, droppedBackup, state: current };
+      if (afterBak.reason !== "quota") return { ok: false, reason: afterBak.reason, trimmed, droppedBackup, state: s };
+    }
+  } catch {
+    /* ignore backup removal failures */
+  }
+
+  return { ok: false, reason: "quota", trimmed, droppedBackup, state: s };
 }
 
 export function formatLocalDate(d: Date): string {
