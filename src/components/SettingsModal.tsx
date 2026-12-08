@@ -98,7 +98,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
                   e.target.value = "";
                   if (!file) return;
                   const text = await file.text();
-                  setImportMsg(onImport(text) ? "ok" : "bad");
+                  setImportMsg(onImport(text) ? null : "bad");
                 }} />
                 <NeonButton tone="violet" className="flex-1" onClick={() => fileRef.current?.click()}>Загрузить</NeonButton>
               </>
