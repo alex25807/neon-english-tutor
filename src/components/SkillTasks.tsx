@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { playerCorrectLines, playerTurnCount, scoreDialogue } from "../game/dialogue";
 import { speechMatches, speak, startListening, sttHelp, sttSupported, type SpeakSource } from "../game/speech";
 import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
 import { isFreeWriteSlot, scoreWriteTask, type WriteTaskScore } from "../game/write";
@@ -6,8 +7,7 @@ import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
 import LessonScene from "./LessonScene";
 import { NeonButton } from "./ui";
 
-export function DialogueTask({ script, rate, gender, onDone }: { script: DialogueScript; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string) => void }) {
-  const playerTurns = script.turns.filter((t) => t.choices && t.choices.length);
+export function DialogueTask({ script, rate, gender, onDone }: { script: DialogueScript; rate: number; gender: "male" | "female" | "default"; onDone: (ok: boolean, info: string, extra?: { noHeart?: boolean }) => void }) {
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [wrong, setWrong] = useState(0);
@@ -15,8 +15,8 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
   if (!turn) return null;
 
   const finish = (miss: number) => {
-    const ok = miss === 0;
-    onDone(ok, ok ? "Диалог собран верно!" : `Ошибок: ${miss}. Правильные реплики: ${playerTurns.map((t) => t.en).join(" / ")}`);
+    const scored = scoreDialogue(miss, playerTurnCount(script), playerCorrectLines(script));
+    onDone(scored.ok, scored.info, { noHeart: scored.noHeart });
   };
 
   const goNext = (miss = wrong) => {
@@ -50,6 +50,8 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
         {turn.choices.map((c) => {
           const isPicked = picked === c.en;
           const show = Boolean(picked);
+          const revealCorrect = show && c.ok;
+          const revealMiss = isPicked && !c.ok;
           return (
             <button
               key={c.en}
@@ -58,13 +60,21 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
                 setPicked(c.en);
                 const miss = c.ok ? wrong : wrong + 1;
                 if (!c.ok) setWrong(miss);
-                window.setTimeout(() => goNext(miss), 700);
+                window.setTimeout(() => goNext(miss), c.ok ? 700 : 1100);
               }}
               className={`btn-arcade rounded-xl border-2 px-4 py-3 text-left font-extrabold text-sm ${
-                isPicked && c.ok ? "border-limey bg-limey/15 text-limey" : isPicked ? "border-hot bg-hot/15 text-hot anim-shake" : show && c.ok ? "border-limey/50 text-limey" : "border-edge bg-panel text-white hover:border-neon/70"
+                revealCorrect
+                  ? "border-limey bg-limey/15 text-limey shadow-[0_0_18px_rgba(163,255,18,0.4)]"
+                  : revealMiss
+                    ? "border-hot bg-hot/15 text-hot anim-shake"
+                    : "border-edge bg-panel text-white hover:border-neon/70"
               }`}
             >
-              <div>{c.en}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{c.en}</span>
+                {revealCorrect && <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-widest text-limey">правильно</span>}
+                {revealMiss && <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-widest text-hot">ошибка</span>}
+              </div>
               <div className="text-[11px] font-bold text-white/45 mt-0.5">{c.ru}</div>
             </button>
           );
