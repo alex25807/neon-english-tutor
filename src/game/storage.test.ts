@@ -1,7 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { defaultState, exportState, formatLocalDate, hydrateState, migrateProjectGrants, parseImportedState, todayStr, yesterdayStr } from "./storage";
+import { defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, todayStr, yesterdayStr } from "./storage";
+import type { GameState } from "./types";
+
+function memoryStorage(init: Record<string, string> = {}) {
+  const data: Record<string, string> = { ...init };
+  const setItem = vi.fn((key: string, value: string) => {
+    data[key] = String(value);
+  });
+  const getItem = vi.fn((key: string) => (Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null));
+  const store = {
+    getItem,
+    setItem,
+    removeItem: (key: string) => { delete data[key]; },
+    clear: () => { for (const key of Object.keys(data)) delete data[key]; },
+    get data() { return data; },
+  };
+  return store;
+}
 
 describe("local calendar dates", () => {
   afterEach(() => {
@@ -159,5 +176,99 @@ describe("import / hydrate", () => {
     expect(fresh.projectGranted).toEqual({});
     expect(isProjectOpen(fresh, home, project)).toBe(false);
     expect(migrateProjectGrants(fresh.quests, { projectGate: "write", projectGranted: {} }).projectGranted).toEqual({});
+  });
+});
+
+describe("corrupt save load", () => {
+  let store: ReturnType<typeof memoryStorage>;
+
+  beforeEach(() => {
+    store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("loads a healthy v1 save and does not write a backup", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      profile: { name: "Мира", avatar: 0 },
+      xp: 120,
+      coins: 9,
+      quests: { "u2-write": { stars: 3, done: 1 } },
+    });
+    store.setItem(SAVE_KEY, raw);
+    store.setItem.mockClear();
+    const result = loadState();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.state.profile?.name).toBe("Мира");
+    expect(result.state.xp).toBe(120);
+    expect(result.state.quests["u2-write"]).toEqual({ stars: 3, done: 1 });
+    expect(store.getItem(SAVE_KEY)).toBe(raw);
+    expect(store.setItem).not.toHaveBeenCalled();
+    expect(store.data[SAVE_BACKUP_KEY]).toBeUndefined();
+  });
+
+  it("hydrates an old save without projectGate the same way as before", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      profile: { name: "Лёва", avatar: 1 },
+      quests: {
+        "family-2": { stars: 2, done: 1 },
+        "u2-words": { stars: 1, done: 1 },
+      },
+    });
+    store.setItem(SAVE_KEY, raw);
+    store.setItem.mockClear();
+    const result = loadState();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.state.projectGate).toBe("write");
+    expect(result.state.projectGranted.unit2).toBe(true);
+    expect(result.state.quests["family-2"]).toEqual({ stars: 2, done: 1 });
+    expect(store.getItem(SAVE_KEY)).toBe(raw);
+    expect(store.setItem.mock.calls.some(([key]) => key === SAVE_KEY)).toBe(false);
+  });
+
+  it("treats missing key as a new game without writing storage", () => {
+    const result = loadState();
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.state.profile).toBeNull();
+    expect(result.state.quests).toEqual({});
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["broken JSON", "{"],
+    ["JSON null", "null"],
+    ["truncated JSON", '{"v":1,"profile":{"name":"Мира"'],
+  ])("backs up %s and never writes default onto the main key", (_label, raw) => {
+    store.setItem(SAVE_KEY, raw);
+    store.setItem.mockClear();
+    const result = loadState();
+    expect(result).toEqual({ ok: false, raw });
+    expect(store.getItem(SAVE_KEY)).toBe(raw);
+    expect(store.getItem(SAVE_BACKUP_KEY)).toBe(raw);
+    expect(store.setItem.mock.calls).toEqual([[SAVE_BACKUP_KEY, raw]]);
+    expect(store.setItem.mock.calls.some(([, value]) => String(value).includes('"profile":null'))).toBe(false);
+  });
+
+  it("backs up when hydrate throws and leaves the main key alone", () => {
+    const raw = JSON.stringify({ v: 1, profile: { name: "Мира", avatar: 0 }, xp: 80 });
+    store.setItem(SAVE_KEY, raw);
+    store.setItem.mockClear();
+    const hydrate = vi.fn((_parsed: Partial<GameState>): GameState => {
+      throw new Error("hydrate failed");
+    });
+    const result = loadState(hydrate);
+    expect(result).toEqual({ ok: false, raw });
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    expect(store.getItem(SAVE_KEY)).toBe(raw);
+    expect(store.getItem(SAVE_BACKUP_KEY)).toBe(raw);
+    expect(store.setItem.mock.calls.some(([key]) => key === SAVE_KEY)).toBe(false);
   });
 });
