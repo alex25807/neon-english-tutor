@@ -2,7 +2,24 @@ import { parseGrade, skinForGrade } from "../curriculum";
 import { MAIN_ZONES, migrateQuests } from "./map";
 import type { GameState, Skin } from "./types";
 
-const KEY = "neon-english-tutor-v1";
+export const SAVE_KEY = "neon-english-tutor-v1";
+export const SAVE_BACKUP_KEY = "neon-english-tutor-v1.bak";
+
+export type LoadResult =
+  | { ok: true; state: GameState }
+  | { ok: false; raw: string };
+
+function isSaveRecord(value: unknown): value is Partial<GameState> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function writeCorruptBackup(raw: string): void {
+  try {
+    localStorage.setItem(SAVE_BACKUP_KEY, raw);
+  } catch {
+    /* Quota is a later change. Never write the main key from a failed load. */
+  }
+}
 
 export function defaultState(): GameState {
   return {
@@ -89,12 +106,26 @@ export function migrateProjectGrants(
   return { projectGranted: next, projectGate: "write" };
 }
 
-export function loadState(): GameState {
+/**
+ * Read the live save. A parse/hydrate failure copies the raw string to the backup
+ * key and returns `{ ok: false }` — it never writes `defaultState()` over SAVE_KEY.
+ */
+export function loadState(hydrate: (parsed: Partial<GameState>) => GameState = hydrateState): LoadResult {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultState();
-    return hydrateState(JSON.parse(raw) as Partial<GameState>);
-  } catch { return defaultState(); }
+    raw = localStorage.getItem(SAVE_KEY);
+  } catch {
+    return { ok: false, raw: "" };
+  }
+  if (raw == null || raw === "") return { ok: true, state: defaultState() };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isSaveRecord(parsed)) throw new Error("save is not an object");
+    return { ok: true, state: hydrate(parsed) };
+  } catch {
+    writeCorruptBackup(raw);
+    return { ok: false, raw };
+  }
 }
 
 export function parseImportedState(raw: string): GameState | null {
@@ -113,7 +144,7 @@ export function exportState(s: GameState): string {
 }
 
 export function saveState(s: GameState): void {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* noop */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* noop */ }
 }
 
 export function formatLocalDate(d: Date): string {

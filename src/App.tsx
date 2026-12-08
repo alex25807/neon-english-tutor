@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import ChatPanel from "./components/ChatPanel";
+import CorruptSaveScreen from "./components/CorruptSaveScreen";
 import Hud from "./components/Hud";
 import Onboarding from "./components/Onboarding";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
@@ -15,15 +16,27 @@ import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
-import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr } from "./game/storage";
+import { defaultState, exportState, loadState, parseImportedState, saveState, todayStr, type LoadResult } from "./game/storage";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
 function SpaceBg() {
   return (<div className="fixed inset-0 z-0 bg-space overflow-hidden pointer-events-none"><div className="stars" /><div className="stars2" /><div className="grid-floor" /></div>);
 }
 
+function downloadText(filename: string, text: string) {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function App() {
-  const [state, setState] = useState<GameState>(() => loadState());
+  const [boot] = useState<LoadResult>(() => loadState());
+  const [corruptRaw, setCorruptRaw] = useState<string | null>(() => (boot.ok ? null : boot.raw));
+  const [state, setState] = useState<GameState>(() => (boot.ok ? boot.state : defaultState()));
   const [tab, setTab] = useState<HubView>("map");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -37,7 +50,10 @@ export default function App() {
   const inProgressRef = useRef(false);
   activeRef.current = active;
 
-  useEffect(() => { saveState(state); }, [state]);
+  useEffect(() => {
+    if (corruptRaw !== null) return;
+    saveState(state);
+  }, [state, corruptRaw]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   useEffect(() => {
     document.documentElement.classList.toggle("skin-efir", state.skin === "efir");
@@ -158,13 +174,13 @@ export default function App() {
     inProgressRef.current = inProgress;
   };
   const downloadProgress = () => {
-    const blob = new Blob([exportState(state)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `neon-english-${state.profile?.name ?? "hero"}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadText(`neon-english-${state.profile?.name ?? "hero"}.json`, exportState(state));
+  };
+  const startOverFromCorrupt = () => {
+    setCorruptRaw(null);
+    setState(defaultState());
+    writeHash("map", "replace");
+    setTab("map");
   };
   const importProgress = (raw: string) => {
     const next = parseImportedState(raw);
@@ -202,6 +218,18 @@ export default function App() {
       if (a) pushToast({ title: a.name, desc: a.desc, tone: "gold" });
     }
   };
+
+  if (corruptRaw !== null) {
+    return (
+      <>
+        <SpaceBg />
+        <CorruptSaveScreen
+          onDownload={() => downloadText("neon-english-broken.json", corruptRaw)}
+          onStartOver={startOverFromCorrupt}
+        />
+      </>
+    );
+  }
 
   if (!state.profile) return (<><SpaceBg /><Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} /></>);
 
