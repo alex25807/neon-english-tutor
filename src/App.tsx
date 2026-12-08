@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ChatPanel from "./components/ChatPanel";
 import CorruptSaveScreen from "./components/CorruptSaveScreen";
 import SaveQuotaBanner from "./components/SaveQuotaBanner";
+import TabRemoteBanner from "./components/TabRemoteBanner";
 import Hud from "./components/Hud";
 import Onboarding from "./components/Onboarding";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
@@ -17,7 +18,7 @@ import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
-import { commitImportedSave, defaultState, exportState, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, type LoadResult } from "./game/storage";
+import { commitImportedSave, defaultState, exportState, foreignSaveAction, hydrateFromStorageEvent, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, type LoadResult } from "./game/storage";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
 function SpaceBg() {
@@ -53,23 +54,64 @@ export default function App() {
   const [saveBlocked, setSaveBlocked] = useState(false);
   const [importConfirm, setImportConfirm] = useState(false);
   const [pendingImport, setPendingImport] = useState<GameState | null>(null);
+  const [remoteNotice, setRemoteNotice] = useState(false);
   const toastId = useRef(0);
   const activeRef = useRef(active);
   const inProgressRef = useRef(false);
+  const lastWrittenRev = useRef(boot.ok ? boot.state.saveRev : 0);
+  const skipNextSave = useRef(false);
+  const forceNextSave = useRef(false);
+  const pendingRemoteRef = useRef<GameState | null>(null);
   activeRef.current = active;
+  const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
+
+  const adoptForeign = (incoming: GameState) => {
+    if (incoming.saveRev <= lastWrittenRev.current) return;
+    lastWrittenRev.current = incoming.saveRev;
+    if (foreignSaveAction(Boolean(activeRef.current)) === "defer") {
+      pendingRemoteRef.current = incoming;
+      setRemoteNotice(true);
+      return;
+    }
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    skipNextSave.current = true;
+    setState(incoming);
+  };
 
   useEffect(() => {
     if (corruptRaw !== null) return;
-    const result = saveState(state);
+    if (skipNextSave.current) {
+      skipNextSave.current = false;
+      return;
+    }
+    const result = saveState(state, { force: forceNextSave.current, localRev: lastWrittenRev.current });
+    forceNextSave.current = false;
     if (result.ok) {
+      lastWrittenRev.current = result.state.saveRev;
       setSaveBlocked(false);
       if (result.trimmed && result.state.chat.length < state.chat.length) {
         setState(result.state);
       }
       return;
     }
+    if (result.reason === "stale") {
+      const disk = loadState();
+      if (disk.ok) adoptForeign(disk.state);
+      return;
+    }
     if (result.reason === "quota") setSaveBlocked(true);
   }, [state, corruptRaw]);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (corruptRaw !== null) return;
+      const incoming = hydrateFromStorageEvent(e.key, e.newValue);
+      if (!incoming) return;
+      adoptForeign(incoming);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [corruptRaw]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   useEffect(() => {
     document.documentElement.classList.toggle("skin-efir", state.skin === "efir");
@@ -103,6 +145,14 @@ export default function App() {
         setActive(null);
         setLeaveQuestConfirm(false);
         setTab(decision.view);
+        const remote = pendingRemoteRef.current;
+        pendingRemoteRef.current = null;
+        setRemoteNotice(false);
+        if (remote) {
+          skipNextSave.current = true;
+          lastWrittenRev.current = remote.saveRev;
+          setState(remote);
+        }
         return;
       }
       setTab(decision.view);
@@ -115,7 +165,6 @@ export default function App() {
     };
   }, []);
 
-  const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
   useEffect(() => {
     setSpeechSkipHandler(() => {
       const msg = noEnglishVoiceHelp();
@@ -142,7 +191,10 @@ export default function App() {
   };
 
   const finishQuest = (p: FinishPayload) => {
-    const { state: next, effects } = applyQuestFinish(state, p);
+    const base = pendingRemoteRef.current ?? state;
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    const { state: next, effects } = applyQuestFinish(base, p);
     setState(next);
     if (effects.leveledUpTo) {
       setLevelUpFx(true);
@@ -155,7 +207,17 @@ export default function App() {
     }
   };
 
-  const doReset = () => { setState(defaultState()); setResetConfirm(false); setExitConfirm(false); writeHash("map", "replace"); setTab("map"); setActive(null); };
+  const doReset = () => {
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    forceNextSave.current = true;
+    setState(defaultState());
+    setResetConfirm(false);
+    setExitConfirm(false);
+    writeHash("map", "replace");
+    setTab("map");
+    setActive(null);
+  };
   const dueCount = dueWords(state).length;
 
   const goTab = (t: HubView) => { setTab(t); writeHash(t); };
@@ -185,6 +247,14 @@ export default function App() {
     setLeaveQuestConfirm(false);
     setActive(null);
     writeHash(tab, "replace");
+    const remote = pendingRemoteRef.current;
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    if (remote) {
+      skipNextSave.current = true;
+      lastWrittenRev.current = remote.saveRev;
+      setState(remote);
+    }
   };
   const setQuestInProgress = (inProgress: boolean) => {
     inProgressRef.current = inProgress;
@@ -194,6 +264,9 @@ export default function App() {
   };
   const startOverFromCorrupt = () => {
     setCorruptRaw(null);
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    forceNextSave.current = true;
     setState(defaultState());
     writeHash("map", "replace");
     setTab("map");
@@ -219,6 +292,7 @@ export default function App() {
       cancelImport();
       return;
     }
+    forceNextSave.current = true;
     setState(next);
     setImportConfirm(false);
     setPendingImport(null);
@@ -277,6 +351,7 @@ export default function App() {
       <SpaceBg />
       {levelUpFx && <Confetti count={60} />}
       {quotaBanner}
+      {remoteNotice && active && <TabRemoteBanner />}
       <ToastHost toasts={toasts} />
       {!active ? (
         <>
