@@ -60,7 +60,7 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
                 setPicked(c.en);
                 const miss = c.ok ? wrong : wrong + 1;
                 if (!c.ok) setWrong(miss);
-                window.setTimeout(() => goNext(miss), c.ok ? 700 : 1100);
+                window.setTimeout(() => goNext(miss), c.ok ? 700 : 1800);
               }}
               className={`btn-arcade rounded-xl border-2 px-4 py-3 text-left font-extrabold text-sm ${
                 revealCorrect
