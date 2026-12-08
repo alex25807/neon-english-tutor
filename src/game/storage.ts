@@ -44,6 +44,8 @@ export function defaultState(): GameState {
     skin: "quest",
     canDo: {},
     createdAt: Date.now(),
+    saveRev: 0,
+    savedAt: 0,
     projectGranted: {},
     projectGate: "write",
   };
@@ -73,6 +75,8 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     skin,
     canDo,
     ...migrateProjectGrants(quests, parsed),
+    saveRev: typeof parsed.saveRev === "number" && Number.isFinite(parsed.saveRev) && parsed.saveRev >= 0 ? Math.floor(parsed.saveRev) : 0,
+    savedAt: typeof parsed.savedAt === "number" && Number.isFinite(parsed.savedAt) ? parsed.savedAt : 0,
   };
 }
 
@@ -191,7 +195,39 @@ export function exportState(s: GameState): string {
 /** Keep a short recent thread if a full save hits quota. Chat is the usual bloat. */
 export const CHAT_QUOTA_KEEP = 12;
 
-export type SaveReason = "quota" | "unknown";
+export type SaveReason = "quota" | "stale" | "unknown";
+
+export function readDiskSaveRev(): number {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return 0;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isSaveRecord(parsed) || typeof parsed.saveRev !== "number" || !Number.isFinite(parsed.saveRev)) return 0;
+    return Math.max(0, Math.floor(parsed.saveRev));
+  } catch {
+    return 0;
+  }
+}
+
+export function isStaleWrite(localRev: number, diskRev: number): boolean {
+  return diskRev > localRev;
+}
+
+export function hydrateFromStorageEvent(key: string | null, newValue: string | null): GameState | null {
+  if (key !== SAVE_KEY || newValue == null || newValue === "") return null;
+  try {
+    const parsed: unknown = JSON.parse(newValue);
+    if (!isSaveRecord(parsed)) return null;
+    return hydrateState(parsed);
+  } catch {
+    return null;
+  }
+}
+
+/** While a run is open, keep playing; adopt the other tab after exit/finish. */
+export function foreignSaveAction(inQuest: boolean): "apply" | "defer" {
+  return inQuest ? "defer" : "apply";
+}
 export type SaveResult = {
   ok: boolean;
   reason?: SaveReason;
@@ -219,8 +255,14 @@ function writeSave(s: GameState): void {
  * Persist the live save. On quota: shrink chat, then drop `.bak` (old corrupt
  * snapshot, not live stars) and retry. Never used while the recovery screen is open.
  */
-export function saveState(s: GameState): SaveResult {
-  let current = s;
+export function saveState(s: GameState, opts?: { force?: boolean; localRev?: number }): SaveResult {
+  const diskRev = readDiskSaveRev();
+  const localRev = Math.max(opts?.localRev ?? 0, typeof s.saveRev === "number" ? s.saveRev : 0);
+  if (!opts?.force && isStaleWrite(localRev, diskRev)) {
+    return { ok: false, reason: "stale", state: s };
+  }
+
+  let current: GameState = { ...s, saveRev: Math.max(diskRev, localRev) + 1, savedAt: Date.now() };
   let trimmed = false;
   let droppedBackup = false;
 

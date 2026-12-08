@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, formatLocalDate, hydrateState, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, yesterdayStr } from "./storage";
+import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, foreignSaveAction, formatLocalDate, hydrateFromStorageEvent, hydrateState, isStaleWrite, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, yesterdayStr } from "./storage";
 import type { GameState } from "./types";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -391,5 +391,79 @@ describe("save quota", () => {
     expect(store.removeItem).toHaveBeenCalledWith(SAVE_BACKUP_KEY);
     expect(store.setItem.mock.calls.some(([key]) => key === SAVE_KEY)).toBe(true);
     expect(store.data[SAVE_KEY]).toBeUndefined();
+  });
+});
+
+describe("two-tab saves", () => {
+  let store: ReturnType<typeof memoryStorage>;
+
+  beforeEach(() => {
+    store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lets tab A write and refuses a stale tab B overwrite", () => {
+    const a0 = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 40, quests: { "u2-write": { stars: 3, done: 1 } } };
+    const a1 = saveState(a0);
+    expect(a1.ok).toBe(true);
+    expect(a1.state.saveRev).toBe(1);
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(40);
+
+    const bOld = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 0, saveRev: 0 };
+    const b1 = saveState(bOld);
+    expect(b1.ok).toBe(false);
+    expect(b1.reason).toBe("stale");
+    const disk = JSON.parse(store.getItem(SAVE_KEY)!) as { xp: number; saveRev: number; quests: Record<string, { stars: number }> };
+    expect(disk.xp).toBe(40);
+    expect(disk.saveRev).toBe(1);
+    expect(disk.quests["u2-write"].stars).toBe(3);
+
+    const a2 = saveState({ ...a1.state, xp: 80 });
+    expect(a2.ok).toBe(true);
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(80);
+  });
+
+  it("hydrates a storage event payload for the other tab", () => {
+    const written = saveState({ ...defaultState(), profile: { name: "Лёва", avatar: 0 }, xp: 12 });
+    expect(written.ok).toBe(true);
+    const incoming = hydrateFromStorageEvent(SAVE_KEY, store.getItem(SAVE_KEY));
+    expect(incoming?.profile?.name).toBe("Лёва");
+    expect(incoming?.xp).toBe(12);
+    expect(incoming?.saveRev).toBe(written.state.saveRev);
+    expect(hydrateFromStorageEvent("other", store.getItem(SAVE_KEY))).toBeNull();
+    expect(foreignSaveAction(true)).toBe("defer");
+    expect(foreignSaveAction(false)).toBe("apply");
+    expect(isStaleWrite(1, 2)).toBe(true);
+    expect(isStaleWrite(2, 2)).toBe(false);
+  });
+
+  it("loads an old save without saveRev as zero and can write", () => {
+    store.setItem(SAVE_KEY, JSON.stringify({
+      v: 1,
+      profile: { name: "Мира", avatar: 0 },
+      xp: 9,
+      quests: {},
+    }));
+    const loaded = loadState();
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.state.saveRev).toBe(0);
+    expect(loaded.state.savedAt).toBe(0);
+    const saved = saveState(loaded.state);
+    expect(saved.ok).toBe(true);
+    expect(saved.state.saveRev).toBe(1);
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(9);
+  });
+
+  it("force-writes a reset over a newer disk rev", () => {
+    saveState({ ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 50 });
+    const reset = saveState(defaultState(), { force: true });
+    expect(reset.ok).toBe(true);
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).profile).toBeNull();
+    expect(reset.state.saveRev).toBeGreaterThan(1);
   });
 });
