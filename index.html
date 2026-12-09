@@ -19,6 +19,31 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var h = location.hash || "";
+        if (h.indexOf("access_token=") === -1) return;
+        var params = new URLSearchParams(h.replace(/^#/, ""));
+        var token = params.get("access_token");
+        if (!token) return;
+        var expires = Number(params.get("expires_in") || "31536000");
+        if (!isFinite(expires) || expires <= 0) expires = 31536000;
+        var message = { type: "neon-english-yandex-oauth", accessToken: token, expiresIn: expires };
+        try {
+          if (window.opener) window.opener.postMessage(message, location.origin);
+        } catch (e) {}
+        try {
+          sessionStorage.setItem("neon-english-tutor-yandex-token", JSON.stringify({
+            accessToken: token,
+            expiresAt: Date.now() + expires * 1000
+          }));
+        } catch (e) {}
+        history.replaceState(null, "", location.pathname + location.search + "#/map");
+        if (window.opener) {
+          try { window.close(); } catch (e) {}
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
