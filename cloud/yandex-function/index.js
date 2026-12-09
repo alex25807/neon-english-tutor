@@ -12,7 +12,9 @@ async function fetchLoginInfo(token) {
   if (!res.ok) return null;
   const data = await res.json();
   if (!data || (data.id == null && !data.login)) return null;
-  return { id: String(data.id ?? data.login), login: data.login ? String(data.login) : "" };
+  const login = data.login ? String(data.login) : "";
+  const name = String(data.display_name || data.real_name || login || data.id || "");
+  return { id: String(data.id ?? login), login, name };
 }
 
 const handler = createHandler({

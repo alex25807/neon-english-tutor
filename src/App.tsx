@@ -18,7 +18,8 @@ import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
-import { commitImportedSave, defaultState, exportState, foreignSaveAction, hydrateFromStorageEvent, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, type LoadResult } from "./game/storage";
+import { commitImportedSave, defaultState, exportState, foreignSaveAction, hydrateFromStorageEvent, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, writeAdoptedSave, type LoadResult } from "./game/storage";
+import { useCloudSync } from "./game/useCloudSync";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
 function SpaceBg() {
@@ -61,8 +62,39 @@ export default function App() {
   const lastWrittenRev = useRef(boot.ok ? boot.state.saveRev : 0);
   const skipNextSave = useRef(false);
   const forceNextSave = useRef(false);
+  const forceCloudRef = useRef(false);
   const pendingRemoteRef = useRef<GameState | null>(null);
+  const stateRef = useRef(state);
   activeRef.current = active;
+  stateRef.current = state;
+
+  const takePendingRemote = (incoming: GameState) => {
+    try {
+      writeAdoptedSave(incoming);
+      lastWrittenRev.current = incoming.saveRev;
+      pendingRemoteRef.current = null;
+      setRemoteNotice(false);
+      skipNextSave.current = true;
+      setState(incoming);
+      setSaveBlocked(false);
+    } catch {
+      setSaveBlocked(true);
+    }
+  };
+
+  const { cloud, notifySaved, forcePushNow } = useCloudSync({
+    getLocal: () => stateRef.current,
+    inQuest: () => Boolean(activeRef.current),
+    applyAdopt: (incoming) => {
+      if (foreignSaveAction(Boolean(activeRef.current)) === "defer") {
+        pendingRemoteRef.current = incoming;
+        setRemoteNotice(true);
+        return;
+      }
+      takePendingRemote(incoming);
+    },
+    corrupt: corruptRaw !== null,
+  });
   const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
 
   const adoptForeign = (incoming: GameState) => {
@@ -90,6 +122,12 @@ export default function App() {
     if (result.ok) {
       lastWrittenRev.current = result.state.saveRev;
       setSaveBlocked(false);
+      if (forceCloudRef.current) {
+        forceCloudRef.current = false;
+        forcePushNow(result.state);
+      } else {
+        notifySaved(result.state);
+      }
       if (result.trimmed && result.state.chat.length < state.chat.length) {
         setState(result.state);
       }
@@ -101,7 +139,7 @@ export default function App() {
       return;
     }
     if (result.reason === "quota") setSaveBlocked(true);
-  }, [state, corruptRaw]);
+  }, [state, corruptRaw, notifySaved, forcePushNow]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (corruptRaw !== null) return;
@@ -148,11 +186,7 @@ export default function App() {
         const remote = pendingRemoteRef.current;
         pendingRemoteRef.current = null;
         setRemoteNotice(false);
-        if (remote) {
-          skipNextSave.current = true;
-          lastWrittenRev.current = remote.saveRev;
-          setState(remote);
-        }
+        if (remote) takePendingRemote(remote);
         return;
       }
       setTab(decision.view);
@@ -211,6 +245,7 @@ export default function App() {
     pendingRemoteRef.current = null;
     setRemoteNotice(false);
     forceNextSave.current = true;
+    forceCloudRef.current = true;
     setState(defaultState());
     setResetConfirm(false);
     setExitConfirm(false);
@@ -250,11 +285,7 @@ export default function App() {
     const remote = pendingRemoteRef.current;
     pendingRemoteRef.current = null;
     setRemoteNotice(false);
-    if (remote) {
-      skipNextSave.current = true;
-      lastWrittenRev.current = remote.saveRev;
-      setState(remote);
-    }
+    if (remote) takePendingRemote(remote);
   };
   const setQuestInProgress = (inProgress: boolean) => {
     inProgressRef.current = inProgress;
@@ -267,6 +298,7 @@ export default function App() {
     pendingRemoteRef.current = null;
     setRemoteNotice(false);
     forceNextSave.current = true;
+    forceCloudRef.current = true;
     setState(defaultState());
     writeHash("map", "replace");
     setTab("map");
@@ -293,6 +325,7 @@ export default function App() {
       return;
     }
     forceNextSave.current = true;
+    forceCloudRef.current = true;
     setState(next);
     setImportConfirm(false);
     setPendingImport(null);
@@ -344,7 +377,7 @@ export default function App() {
     ? <SaveQuotaBanner onDownload={() => downloadText(`neon-english-${state.profile?.name ?? "hero"}.json`, exportState(state))} />
     : null;
 
-  if (!state.profile) return (<><SpaceBg />{quotaBanner}<Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} /></>);
+  if (!state.profile) return (<><SpaceBg />{quotaBanner}<Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} cloud={cloud} /></>);
 
   return (
     <div className="min-h-screen bg-space relative">
@@ -372,7 +405,7 @@ export default function App() {
       ) : (
         <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onExitRequest={() => setLeaveQuestConfirm(true)} onProgress={setQuestInProgress} onToast={pushToast} />
       )}
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} cloud={cloud} />
       <Modal open={resetConfirm} onClose={() => setResetConfirm(false)}>
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
         <p className="text-white/70 font-bold text-sm mt-2">Это действие нельзя отменить!</p>

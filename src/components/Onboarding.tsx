@@ -5,11 +5,11 @@ import { IconArrowRight, IconBolt, IconCheck, IconGear, IconSpeaker, PlayerAvata
 import { speak, ttsSupported } from "../game/speech";
 import type { GameState, Grade, Settings } from "../game/types";
 import { Bar, NeonButton } from "./ui";
-import SettingsModal from "./SettingsModal";
+import SettingsModal, { type CloudSettingsProps } from "./SettingsModal";
 
 const AVATARS = [{ name: "Робо-Макс" }, { name: "Лис Тесла" }, { name: "Дракон Вольт" }, { name: "Космо-Дэн" }, { name: "Спайдер" }];
 
-export default function Onboarding({ onComplete, state, onPatch }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void }) {
+export default function Onboarding({ onComplete, state, onPatch, cloud }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void; cloud?: CloudSettingsProps }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(0);
@@ -77,7 +77,7 @@ export default function Onboarding({ onComplete, state, onPatch }: { onComplete:
           </div>
         )}
       </div>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={onPatch} onReset={() => {}} showReset={false} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={onPatch} onReset={() => {}} showReset={false} cloud={cloud} />
     </div>
   );
 }

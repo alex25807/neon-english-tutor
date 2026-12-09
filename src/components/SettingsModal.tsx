@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { GRADES, skinForGrade } from "../curriculum";
+import type { CloudChoice, CloudSettingsProps } from "../game/cloudSession";
 import { speak, ttsSupported } from "../game/speech";
 import type { GameState, Grade, Settings } from "../game/types";
 import { IconSpeaker, VoltRobot } from "./icons";
 import { Modal, NeonButton } from "./ui";
+
+export type { CloudSettingsProps };
 
 function Toggle({ on, onClick, label, desc }: { on: boolean; onClick: () => void; label: string; desc: string }) {
   return (
@@ -19,7 +22,52 @@ function Toggle({ on, onClick, label, desc }: { on: boolean; onClick: () => void
   );
 }
 
-export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true }: {
+function CloudSaveSection({ cloud }: { cloud: CloudSettingsProps }) {
+  const choiceBtn = (id: CloudChoice, label: string, disabled: boolean) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => cloud.onChoice(id)}
+      className={`btn-arcade px-3 py-2 rounded-xl border-2 font-extrabold text-xs ${cloud.choice === id ? "bg-neon text-[#04252b] border-[#8ffbff] shadow-[0_0_14px_rgba(0,229,255,0.5)]" : "bg-panel text-white/70 border-edge hover:border-neon/50 hover:text-white"} disabled:opacity-40 disabled:pointer-events-none`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="border-t-2 border-edge pt-4 space-y-3">
+      <span className="block font-extrabold text-sm text-white">Облачное сохранение</span>
+      <p className="text-[11px] font-bold text-white/55 leading-relaxed">
+        По умолчанию прогресс только в этом браузере. Яндекс — копия на аккаунт. Без входа играть можно как раньше.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {choiceBtn("off", "Выключено", false)}
+        {choiceBtn("yandex", "Яндекс", !cloud.yandexAvailable)}
+      </div>
+      {!cloud.yandexAvailable && (
+        <p className="text-[10px] font-bold text-white/40">Яндекс на этом сайте ещё не подключён. Игра работает как сейчас.</p>
+      )}
+      <p className="text-[10px] font-bold text-white/35">Firebase — скоро</p>
+      {cloud.choice === "yandex" && cloud.yandexAvailable && (
+        <div className="space-y-2">
+          {cloud.signedIn ? (
+            <>
+              <p className="text-xs font-bold text-white/80">Вы вошли как <span className="text-neon">{cloud.accountName || "Яндекс"}</span></p>
+              <NeonButton tone="dark" className="w-full" disabled={cloud.busy} onClick={cloud.onLogout}>Выйти</NeonButton>
+            </>
+          ) : (
+            <NeonButton tone="cyan" className="w-full" disabled={cloud.busy} onClick={cloud.onLogin}>
+              {cloud.busy ? "Входим…" : "Войти через Яндекс"}
+            </NeonButton>
+          )}
+          {cloud.status && <p className="text-[11px] font-bold text-white/55">{cloud.status}</p>}
+          {cloud.error && <p className="text-hot font-bold text-xs">{cloud.error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true, cloud }: {
   open: boolean;
   onClose: () => void;
   state: GameState;
@@ -30,6 +78,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
   onImport?: (raw: string) => boolean;
   onCredits?: () => void;
   showReset?: boolean;
+  cloud?: CloudSettingsProps;
 }) {
   const s = state.settings;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -85,8 +134,9 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
           </button>
         </div>
 
+        {cloud && <CloudSaveSection cloud={cloud} />}
         <div className="rounded-xl border-2 border-edge bg-panel px-4 py-3 text-[11px] font-bold text-white/55 leading-relaxed">
-          Весь прогресс — опыт, слова, серия дней, достижения и чат — сохраняется автоматически в этом браузере. Скачай копию, если хочешь открыть игру на другом устройстве.
+          Весь прогресс — опыт, слова, серия дней, достижения и чат — сохраняется автоматически в этом браузере. Скачай копию или включи Яндекс выше, если хочешь открыть игру на другом устройстве.
         </div>
         {(onExport || onImport) && (
           <div className="flex gap-2">

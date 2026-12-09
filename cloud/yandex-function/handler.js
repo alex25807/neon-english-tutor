@@ -96,6 +96,11 @@ function createHandler(deps) {
     if (!user || !user.id) return reply(401, origin, allowedOrigin, { error: "unauthorized" });
 
     const userId = String(user.id);
+    const userInfo = {
+      id: userId,
+      login: user.login ? String(user.login) : "",
+      name: String(user.name || user.display_name || user.login || userId),
+    };
 
     if (method === "GET") {
       let row;
@@ -104,8 +109,8 @@ function createHandler(deps) {
       } catch {
         return reply(502, origin, allowedOrigin, { error: "ydb" });
       }
-      if (!row) return reply(404, origin, allowedOrigin, { error: "empty" });
-      return reply(200, origin, allowedOrigin, { state: row.state, saveRev: row.saveRev });
+      if (!row) return reply(404, origin, allowedOrigin, { error: "empty", user: userInfo });
+      return reply(200, origin, allowedOrigin, { state: row.state, saveRev: row.saveRev, user: userInfo });
     }
 
     if (method === "PUT" || method === "POST") {
@@ -127,7 +132,7 @@ function createHandler(deps) {
       }
       const diskRev = existing ? asRev(existing.saveRev) : 0;
       if (decideWrite(diskRev, nextRev, force) === "stale") {
-        return reply(409, origin, allowedOrigin, { error: "stale", saveRev: diskRev });
+        return reply(409, origin, allowedOrigin, { error: "stale", saveRev: diskRev, user: userInfo });
       }
 
       const state = { ...payload.state, saveRev: nextRev };
@@ -136,7 +141,7 @@ function createHandler(deps) {
       } catch {
         return reply(502, origin, allowedOrigin, { error: "ydb" });
       }
-      return reply(200, origin, allowedOrigin, { ok: true, saveRev: nextRev });
+      return reply(200, origin, allowedOrigin, { ok: true, saveRev: nextRev, user: userInfo });
     }
 
     return reply(405, origin, allowedOrigin, { error: "method" });
