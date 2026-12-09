@@ -1,7 +1,7 @@
 import { hydrateState } from "./storage";
 import type { GameState } from "./types";
 
-/** Future adapters register under these ids. PR1 only uses in-memory fakes. */
+/** Adapters register under these ids. Yandex lives in yandexCloud.ts; Firebase is later. */
 export const CLOUD_PROVIDER_IDS = ["yandex", "firebase"] as const;
 export type CloudProviderKind = (typeof CLOUD_PROVIDER_IDS)[number];
 
