@@ -62,6 +62,9 @@ export function cloudErrorRu(error: unknown): string {
   if (/popup blocked/i.test(msg)) {
     return "Браузер закрыл окно входа. Разрешите всплывающие окна и нажмите ещё раз.";
   }
+  if (/cancelled/i.test(msg)) {
+    return "Окно входа закрыли до конца. Нажмите «Войти через Яндекс» ещё раз.";
+  }
   if (/timeout/i.test(msg)) {
     return "Вход не завершился. Попробуйте ещё раз.";
   }

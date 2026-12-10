@@ -14,6 +14,8 @@ export const DEFAULT_YANDEX_CLIENT_ID = "2a9bc431c1fd4912a8d060646b5b6f8c";
 export const DEFAULT_YANDEX_REDIRECT_URI = "https://alex25807.github.io/neon-english-tutor/";
 export const YANDEX_OAUTH_MESSAGE = "neon-english-yandex-oauth";
 export const YANDEX_TOKEN_KEY = "neon-english-tutor-yandex-token";
+export const YANDEX_OAUTH_EVENT_KEY = "neon-english-tutor-yandex-oauth-event";
+export const YANDEX_OAUTH_CHANNEL = "neon-english-yandex-oauth";
 export const YANDEX_OAUTH_HEADER = "X-Yandex-OAuth";
 
 export type YandexCloudConfig = {
@@ -77,29 +79,138 @@ export function parseYandexOAuthHash(hash: string): { accessToken: string; expir
   return { accessToken, expiresIn };
 }
 
+export type YandexOAuthPayload = {
+  type: typeof YANDEX_OAUTH_MESSAGE;
+  accessToken: string;
+  expiresIn: number;
+};
+
+export type YandexOAuthChannel = {
+  postMessage: (message: unknown) => void;
+  addEventListener?: (type: "message", listener: (event: { data: unknown }) => void) => void;
+  onmessage?: ((event: { data: unknown }) => void) | null;
+  close?: () => void;
+};
+
+type OAuthOpener = {
+  postMessage: (message: unknown, targetOrigin: string) => void;
+  closed?: boolean;
+};
+
 type OAuthWindow = {
   location: { hash: string; origin: string; pathname: string; search: string };
   history: { replaceState: (data: unknown, unused: string, url?: string | null) => void };
-  opener: { postMessage: (message: unknown, targetOrigin: string) => void; closed?: boolean } | null;
+  opener: OAuthOpener | null;
+  localStorage?: { setItem: (key: string, value: string) => void };
   sessionStorage?: { setItem: (key: string, value: string) => void };
   close: () => void;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
 };
+
+export function isYandexOAuthPayload(data: unknown): data is YandexOAuthPayload {
+  if (!data || typeof data !== "object") return false;
+  const value = data as { type?: unknown; accessToken?: unknown; expiresIn?: unknown };
+  return value.type === YANDEX_OAUTH_MESSAGE && typeof value.accessToken === "string" && Boolean(value.accessToken);
+}
+
+export function readYandexOAuthHandshake(raw: string | null | undefined): YandexOAuthPayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isYandexOAuthPayload(parsed)) return null;
+    const expiresIn = typeof parsed.expiresIn === "number" && Number.isFinite(parsed.expiresIn) && parsed.expiresIn > 0
+      ? parsed.expiresIn
+      : 31536000;
+    return { type: YANDEX_OAUTH_MESSAGE, accessToken: parsed.accessToken, expiresIn };
+  } catch {
+    return null;
+  }
+}
+
+export function persistYandexOAuthHandshake(
+  storage: { setItem: (key: string, value: string) => void } | null | undefined,
+  payload: YandexOAuthPayload,
+  now = Date.now,
+): void {
+  if (!storage) return;
+  const record: YandexTokenRecord = {
+    accessToken: payload.accessToken,
+    expiresAt: now() + payload.expiresIn * 1000,
+  };
+  storage.setItem(YANDEX_TOKEN_KEY, JSON.stringify(record));
+  storage.setItem(YANDEX_OAUTH_EVENT_KEY, JSON.stringify({ ...payload, at: now() }));
+}
+
+export function notifyYandexOAuthOpener(
+  payload: YandexOAuthPayload,
+  opts: {
+    origin: string;
+    opener?: OAuthOpener | null;
+    storage?: { setItem: (key: string, value: string) => void } | null;
+    broadcast?: { postMessage: (message: unknown) => void } | null;
+    now?: () => number;
+  },
+): void {
+  try {
+    if (opts.opener && !opts.opener.closed) opts.opener.postMessage(payload, opts.origin);
+  } catch {
+    /* opener gone — Yandex Browser often nulls it after the oauth redirect */
+  }
+  try {
+    persistYandexOAuthHandshake(opts.storage, payload, opts.now);
+  } catch {
+    /* private mode */
+  }
+  try {
+    opts.broadcast?.postMessage(payload);
+  } catch {
+    /* BroadcastChannel unsupported */
+  }
+}
+
+function tryCloseOAuthWindow(win: Pick<OAuthWindow, "close">): void {
+  try {
+    win.close();
+  } catch {
+    /* browsers may ignore close after a cross-origin hop */
+  }
+}
+
+function defaultOAuthChannel(): YandexOAuthChannel | null {
+  try {
+    if (typeof BroadcastChannel === "undefined") return null;
+    return new BroadcastChannel(YANDEX_OAUTH_CHANNEL) as unknown as YandexOAuthChannel;
+  } catch {
+    return null;
+  }
+}
 
 export function captureYandexOAuthRedirect(win: OAuthWindow = window as unknown as OAuthWindow, now = Date.now): boolean {
   const parsed = parseYandexOAuthHash(win.location.hash);
   if (!parsed) return false;
-  const record: YandexTokenRecord = {
+  const payload: YandexOAuthPayload = {
+    type: YANDEX_OAUTH_MESSAGE,
     accessToken: parsed.accessToken,
-    expiresAt: now() + parsed.expiresIn * 1000,
+    expiresIn: parsed.expiresIn,
   };
-  const message = { type: YANDEX_OAUTH_MESSAGE, accessToken: parsed.accessToken, expiresIn: parsed.expiresIn };
+  const channel = defaultOAuthChannel();
+  notifyYandexOAuthOpener(payload, {
+    origin: win.location.origin,
+    opener: win.opener,
+    storage: win.localStorage,
+    broadcast: channel,
+    now,
+  });
   try {
-    if (win.opener && !win.opener.closed) win.opener.postMessage(message, win.location.origin);
+    channel?.close?.();
   } catch {
-    /* opener gone */
+    /* ignore */
   }
   try {
-    win.sessionStorage?.setItem(YANDEX_TOKEN_KEY, JSON.stringify(record));
+    win.sessionStorage?.setItem(YANDEX_TOKEN_KEY, JSON.stringify({
+      accessToken: parsed.accessToken,
+      expiresAt: now() + parsed.expiresIn * 1000,
+    }));
   } catch {
     /* private mode */
   }
@@ -108,12 +219,11 @@ export function captureYandexOAuthRedirect(win: OAuthWindow = window as unknown 
   } catch {
     /* ignore */
   }
-  if (win.opener && !win.opener.closed) {
-    try {
-      win.close();
-    } catch {
-      /* ignore */
-    }
+  tryCloseOAuthWindow(win);
+  const schedule = win.setTimeout?.bind(win);
+  if (schedule) {
+    schedule(() => tryCloseOAuthWindow(win), 50);
+    schedule(() => tryCloseOAuthWindow(win), 400);
   }
   return true;
 }
@@ -173,37 +283,94 @@ export function createYandexImplicitLogin(opts: {
   openWindow?: (url: string, name: string, features: string) => { closed?: boolean } | null;
   addListener?: (type: "message", listener: (event: MessageEvent) => void) => void;
   removeListener?: (type: "message", listener: (event: MessageEvent) => void) => void;
+  storage?: { getItem: (key: string) => string | null };
+  addStorageListener?: (listener: (event: { key: string | null; newValue: string | null }) => void) => void;
+  removeStorageListener?: (listener: (event: { key: string | null; newValue: string | null }) => void) => void;
+  assignLocation?: (url: string) => void;
+  createChannel?: () => YandexOAuthChannel | null;
   timeoutMs?: number;
+  pollMs?: number;
 }): YandexLoginFn {
   return () =>
     new Promise((resolve, reject) => {
       const openWindow = opts.openWindow ?? ((url, name, features) => window.open(url, name, features));
       const addListener = opts.addListener ?? ((type, listener) => window.addEventListener(type, listener));
       const removeListener = opts.removeListener ?? ((type, listener) => window.removeEventListener(type, listener));
+      const storage = opts.storage ?? (typeof localStorage === "undefined" ? undefined : localStorage);
+      const addStorageListener =
+        opts.addStorageListener ??
+        ((listener) => window.addEventListener("storage", listener as unknown as (event: StorageEvent) => void));
+      const removeStorageListener =
+        opts.removeStorageListener ??
+        ((listener) => window.removeEventListener("storage", listener as unknown as (event: StorageEvent) => void));
+      const assignLocation = opts.assignLocation ?? ((url) => { window.location.assign(url); });
       const expectedOrigin = opts.origin ?? new URL(opts.redirectUri).origin;
-      const popup = openWindow(yandexAuthorizeUrl(opts.clientId, opts.redirectUri), "yandex-oauth", "width=480,height=640");
+      const authUrl = yandexAuthorizeUrl(opts.clientId, opts.redirectUri);
+      const popup = openWindow(authUrl, "yandex-oauth", "width=480,height=640");
       if (!popup) {
-        reject(new CloudNetworkError("yandex oauth popup blocked"));
+        assignLocation(authUrl);
         return;
       }
       const timeoutMs = opts.timeoutMs ?? 120_000;
+      const pollMs = opts.pollMs ?? 400;
+      const previousEvent = storage?.getItem(YANDEX_OAUTH_EVENT_KEY) ?? null;
       let settled = false;
+      let timer = 0 as ReturnType<typeof setTimeout>;
+      let poll = 0 as ReturnType<typeof setInterval>;
+      let channel: YandexOAuthChannel | null = null;
+      try {
+        channel = (opts.createChannel ?? defaultOAuthChannel)();
+      } catch {
+        channel = null;
+      }
       const finish = (error?: Error, token?: string) => {
         if (settled) return;
         settled = true;
         removeListener("message", onMessage);
+        removeStorageListener(onStorage);
         clearTimeout(timer);
+        clearInterval(poll);
+        try {
+          channel?.close?.();
+        } catch {
+          /* ignore */
+        }
         if (error) reject(error);
         else resolve(token!);
       };
-      const onMessage = (event: MessageEvent) => {
-        if (event.origin !== expectedOrigin) return;
-        const data = event.data as { type?: string; accessToken?: string } | null;
-        if (!data || data.type !== YANDEX_OAUTH_MESSAGE || typeof data.accessToken !== "string" || !data.accessToken) return;
+      const acceptToken = (data: unknown) => {
+        if (!isYandexOAuthPayload(data)) return;
         finish(undefined, data.accessToken);
       };
+      const takeNewHandshake = () => {
+        const raw = storage?.getItem(YANDEX_OAUTH_EVENT_KEY) ?? null;
+        if (!raw || raw === previousEvent) return null;
+        return readYandexOAuthHandshake(raw);
+      };
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== expectedOrigin) return;
+        acceptToken(event.data);
+      };
+      const onStorage = (event: { key: string | null; newValue: string | null }) => {
+        if (event.key !== YANDEX_OAUTH_EVENT_KEY) return;
+        acceptToken(readYandexOAuthHandshake(event.newValue));
+      };
+      const onChannel = (event: { data: unknown }) => acceptToken(event.data);
       addListener("message", onMessage);
-      const timer = setTimeout(() => finish(new CloudNetworkError("yandex oauth timeout")), timeoutMs);
+      addStorageListener(onStorage);
+      if (channel) {
+        if (channel.addEventListener) channel.addEventListener("message", onChannel);
+        else channel.onmessage = onChannel;
+      }
+      poll = setInterval(() => {
+        const handshake = takeNewHandshake();
+        if (handshake) {
+          acceptToken(handshake);
+          return;
+        }
+        if (popup.closed) finish(new CloudNetworkError("yandex oauth cancelled"));
+      }, pollMs);
+      timer = setTimeout(() => finish(new CloudNetworkError("yandex oauth timeout")), timeoutMs);
     });
 }
 

@@ -118,9 +118,11 @@ export function useCloudSync(opts: {
     setBusy(true);
     setError("");
     try {
-      await yandex.login();
+      // Persist the choice before login: if the popup is blocked, this tab
+      // redirects to Yandex and must still attach after it comes back.
       saveCloudChoice("yandex");
       setChoice("yandex");
+      await yandex.login();
       setSignedIn(true);
       const result = await syncRef.current.switchProvider(yandex, optsRef.current.getLocal());
       handleResult(result);
