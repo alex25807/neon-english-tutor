@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { playerCorrectLines, playerTurnCount, scoreDialogue } from "../game/dialogue";
-import { speechMatches, speak, startListening, sttHelp, sttSupported, type SpeakSource } from "../game/speech";
+import { remainingDwellMs, speechMatches, speak, startListening, stopSpeaking, sttHelp, sttSupported, type SpeakSource } from "../game/speech";
 import type { DialogueScript, MonologuePrompt, ReadingPassage, WriteTask } from "../game/types";
 import { isFreeWriteSlot, scoreWriteTask, type WriteTaskScore } from "../game/write";
 import { IconArrowRight, IconMic, IconSpeaker } from "./icons";
@@ -12,6 +12,7 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
   const [picked, setPicked] = useState<string | null>(null);
   const [wrong, setWrong] = useState(0);
   const turn = script.turns[i];
+  useEffect(() => () => stopSpeaking(), [i]);
   if (!turn) return null;
 
   const finish = (miss: number) => {
@@ -20,6 +21,7 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
   };
 
   const goNext = (miss = wrong) => {
+    stopSpeaking();
     setPicked(null);
     if (i + 1 >= script.turns.length) finish(miss);
     else setI((n) => n + 1);
@@ -60,7 +62,7 @@ export function DialogueTask({ script, rate, gender, onDone }: { script: Dialogu
                 setPicked(c.en);
                 const miss = c.ok ? wrong : wrong + 1;
                 if (!c.ok) setWrong(miss);
-                window.setTimeout(() => goNext(miss), c.ok ? 700 : 1800);
+                window.setTimeout(() => goNext(miss), remainingDwellMs(0, { minMs: c.ok ? 1800 : 2400, maxMs: 4000, afterSpeechMs: 400 }));
               }}
               className={`btn-arcade rounded-xl border-2 px-4 py-3 text-left font-extrabold text-sm ${
                 revealCorrect
@@ -166,6 +168,7 @@ export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPa
     setPicked(opt);
     const nextHits = hits + (opt === q.answer ? 1 : 0);
     window.setTimeout(() => {
+      stopSpeaking();
       if (qi + 1 >= passage.questions.length) {
         const ok = nextHits >= Math.max(2, passage.questions.length - 1);
         onDone(ok, `${nextHits} из ${passage.questions.length} верно`);
@@ -174,7 +177,7 @@ export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPa
         setPicked(null);
         setQi((n) => n + 1);
       }
-    }, 700);
+    }, remainingDwellMs(0, { minMs: 1800, maxMs: 4000, afterSpeechMs: 400 }));
   };
 
   const playLine = (i: number) => {
@@ -211,7 +214,7 @@ export function ReadTask({ passage, rate, gender, onDone }: { passage: ReadingPa
             <button onClick={() => speak(passage.text, { rate, gender })} className="btn-arcade inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm">
               <IconSpeaker className="w-4 h-4" /> Прослушать всё
             </button>
-            <NeonButton tone="lime" className="flex-1 min-w-[12rem]" onClick={() => setMode("quiz")}>
+            <NeonButton tone="lime" className="flex-1 min-w-[12rem]" onClick={() => { stopSpeaking(); setMode("quiz"); }}>
               Готов к вопросам <IconArrowRight className="w-4 h-4" />
             </NeonButton>
           </div>

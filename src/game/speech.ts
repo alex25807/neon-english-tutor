@@ -155,8 +155,9 @@ export function planSpeech(
   let processed = text;
   if (isEn) processed = text.replace(/\./g, "... ").replace(/,/g, ",, ");
   const voice = pickVoiceFrom(list, lang, gender);
-  if (isEn && !voice) return { action: "skip", reason: "no-en-voice" };
-  return { action: "speak", lang, text: processed, voice };
+  // Yandex Browser often lists only ru-* voices (or none until voiceschanged).
+  // Still speak English with lang=en-US and no voice object so the engine can pick.
+  return { action: "speak", lang: isEn && !voice ? "en-US" : lang, text: processed, voice };
 }
 
 export function decideSpeakStart(busy: boolean, interrupt: boolean): SpeakStart {
@@ -170,9 +171,59 @@ export function countsAsPronunciation(source: SpeakSource): boolean {
 
 export function noEnglishVoiceHelp(): { title: string; desc: string } {
   return {
-    title: "Нет английского голоса",
-    desc: "Телефон умеет говорить только по-русски, а английские слова так звучат неправильно. Смотри слово на экране.",
+    title: "Английский голос не слышен",
+    desc: "Этот браузер плохо говорит по-английски. Смотри слово на экране — так тоже можно учиться.",
   };
+}
+
+export const VOICES_WAIT_MS = 1500;
+export const ANSWER_DWELL_MIN_MS = 2200;
+export const ANSWER_DWELL_MAX_MS = 6500;
+export const ANSWER_AFTER_SPEECH_MS = 550;
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined") window.setTimeout(resolve, ms);
+    else resolve();
+  });
+}
+
+export function remainingDwellMs(
+  elapsedMs: number,
+  opts: { minMs?: number; maxMs?: number; afterSpeechMs?: number } = {},
+): number {
+  const minMs = opts.minMs ?? ANSWER_DWELL_MIN_MS;
+  const maxMs = opts.maxMs ?? ANSWER_DWELL_MAX_MS;
+  const afterSpeechMs = opts.afterSpeechMs ?? ANSWER_AFTER_SPEECH_MS;
+  const elapsed = Math.max(0, elapsedMs);
+  const target = Math.min(maxMs, Math.max(minMs, elapsed + afterSpeechMs));
+  return Math.max(0, Math.round(target - elapsed));
+}
+
+export async function waitForVoices(opts: {
+  getVoices: () => VoiceInfo[];
+  timeoutMs?: number;
+  subscribe?: (notify: () => void) => () => void;
+  delay?: (ms: number) => Promise<void>;
+}): Promise<VoiceInfo[]> {
+  const existing = opts.getVoices();
+  if (existing.length) return existing;
+  const timeoutMs = opts.timeoutMs ?? VOICES_WAIT_MS;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      unsub?.();
+      resolve(opts.getVoices());
+    };
+    const unsub = opts.subscribe?.(() => {
+      if (opts.getVoices().length) finish();
+    });
+    const wait = opts.delay ?? delay;
+    void wait(timeoutMs).then(finish);
+  });
 }
 
 export function sttHelp(kind: SttHelpKind): { title: string; desc: string } {
@@ -222,26 +273,24 @@ function startResumeWatch(): void {
   resumeTimer = window.setInterval(tick, 250);
 }
 
-function hardCancel(): void {
-  activeToken = null;
-  stopResumeWatch();
+function synthCancel(): void {
   try {
     if (ttsHost) ttsHost.cancel();
     else if (ttsSupported) window.speechSynthesis.cancel();
   } catch { /* noop */ }
 }
 
+function hardCancel(): void {
+  activeToken = null;
+  stopResumeWatch();
+  // Chrome often keeps the previous utterance after a single cancel().
+  synthCancel();
+  synthCancel();
+}
+
 export function stopSpeaking() {
   hardCancel();
   speakQueue = Promise.resolve({ spoken: false });
-}
-
-function delay(ms: number): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve) => {
-    if (typeof window !== "undefined") window.setTimeout(resolve, ms);
-    else resolve();
-  });
 }
 
 function speakViaBrowser(job: {
@@ -272,6 +321,19 @@ async function speakNow(text: string, opts: SpeakOpts): Promise<SpeakResult> {
   if (!text) return { spoken: false, reason: "empty" };
   const hasEngine = Boolean(ttsHost) || ttsSupported;
   if (!hasEngine) return { spoken: false, reason: "no-tts" };
+  if (!ttsHost && ttsSupported) {
+    await waitForVoices({
+      getVoices: liveVoices,
+      subscribe: (notify) => {
+        const handler = () => {
+          loadVoices();
+          notify();
+        };
+        window.speechSynthesis.addEventListener("voiceschanged", handler);
+        return () => window.speechSynthesis.removeEventListener("voiceschanged", handler);
+      },
+    });
+  }
   const plan = planSpeech(text, opts, liveVoices());
   if (plan.action === "skip") {
     if (plan.reason === "no-en-voice") noteNoEnglishVoice();
@@ -282,8 +344,10 @@ async function speakNow(text: string, opts: SpeakOpts): Promise<SpeakResult> {
   const token = {};
   activeToken = token;
   const rate = opts.rate ?? 0.85;
-  const pitch = plan.lang.toLowerCase().startsWith("en") ? 1.0 : 1.05;
+  const isEn = plan.lang.toLowerCase().startsWith("en");
+  const pitch = isEn ? 1.0 : 1.05;
   const volume = opts.volume ?? 1.0;
+  const langOnlyEnglish = isEn && !plan.voice;
   return new Promise((resolve) => {
     let settled = false;
     const done = (spoken: boolean, reason?: SpeakResult["reason"]) => {
@@ -303,7 +367,10 @@ async function speakNow(text: string, opts: SpeakOpts): Promise<SpeakResult> {
         pitch,
         volume,
         onend: () => done(true),
-        onerror: () => done(false),
+        onerror: () => {
+          if (langOnlyEnglish) noteNoEnglishVoice();
+          done(false, langOnlyEnglish ? "no-en-voice" : undefined);
+        },
       };
       if (ttsHost) ttsHost.speak(job);
       else speakViaBrowser(job);
@@ -311,7 +378,8 @@ async function speakNow(text: string, opts: SpeakOpts): Promise<SpeakResult> {
       if (typeof window !== "undefined") window.setTimeout(() => done(true), safety);
       else if (pauseMs === 0) { /* node tests without timers settle via onend */ }
     } catch {
-      done(false);
+      if (langOnlyEnglish) noteNoEnglishVoice();
+      done(false, langOnlyEnglish ? "no-en-voice" : undefined);
     }
   });
 }
