@@ -3,7 +3,7 @@ import { SITUATION_BY_ID, VOLT_INTRO_LINES, VOLT_OOPS, VOLT_PRAISE } from "../ga
 import { SITUATION_SCENE } from "../game/scenes";
 import { buildQuestRun, buildReviewRun, matchStepResults, questCompletion, questStartHearts, shuffle } from "../game/engine";
 import { stepWhy } from "../game/why";
-import { countsAsPronunciation, pickBestHeard, speak, speechMatches, startListening, sttHelp, sttSupported, stopSpeaking, ttsSupported, type SpeakSource } from "../game/speech";
+import { ANSWER_DWELL_MAX_MS, countsAsPronunciation, pickBestHeard, remainingDwellMs, speak, speechMatches, startListening, sttHelp, sttSupported, stopSpeaking, ttsSupported, type SpeakSource } from "../game/speech";
 import type { Exercise, FinishPayload, GameState, GapTask, QuestDef, RunStats, Sentence, Settings, Toast, Word, Zone } from "../game/types";
 import LessonScene from "./LessonScene";
 import { DialogueTask, MonologueTask, ReadTask, WriteTaskView } from "./SkillTasks";
@@ -91,15 +91,17 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
       else if (ex.kind === "read") void speak(ex.passage.sentences?.[0]?.en ?? ex.passage.text, enOpts);
       else if (ex.kind === "monologue") void speak(ex.prompt.tiles[0] ?? "", enOpts);
     })();
-    return () => { dead = true; };
+    return () => { dead = true; stopSpeaking(); };
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps -- replay TTS when the step changes
 
   const voltSay = async (text: string, mood: Mood, enAfter?: string) => {
     setVolt({ text, mood });
     if (!ttsSupported) return;
     stopSpeaking();
-    if (settings.voltTalks) void speak(text, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender, interrupt: false });
-    if (enAfter && settings.voiceOn) void speak(enAfter, { rate: settings.rate, gender: settings.voiceGender, interrupt: false });
+    const jobs: Array<ReturnType<typeof speak>> = [];
+    if (settings.voltTalks) jobs.push(speak(text, { lang: "ru-RU", rate: settings.rate + 0.1, gender: settings.voiceGender, interrupt: false }));
+    if (enAfter && settings.voiceOn) jobs.push(speak(enAfter, { rate: settings.rate, gender: settings.voiceGender, interrupt: false }));
+    if (jobs.length) await Promise.all(jobs);
   };
   const addFloat = (val: number) => { const id = ++floatId.current; const top = (id % 4) * 26; setFloats((f) => [...f, { id, val, top }]); later(() => setFloats((f) => f.filter((x) => x.id !== id)), 1100); };
   const advance = () => { if (idx + 1 >= run.length) setFinished("win"); else { setIdx((i) => i + 1); setPhase("task"); } };
@@ -107,15 +109,21 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
     if (feedbackDone.current) return;
     feedbackDone.current = true;
     if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
+    stopSpeaking();
     if (failPending.current) { failPending.current = false; setFinished("fail"); return; }
     advance();
   };
-  const scheduleAdvance = (ms: number) => {
+  const scheduleAdvanceAfterSpeech = (speech: Promise<unknown>, minMs: number) => {
     feedbackDone.current = false;
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    const id = window.setTimeout(() => { advanceTimer.current = null; goNextFromFeedback(); }, ms);
-    advanceTimer.current = id;
-    timers.current.push(id);
+    if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
+    const started = Date.now();
+    void Promise.resolve(speech).catch(() => undefined).then(() => {
+      if (feedbackDone.current) return;
+      const wait = remainingDwellMs(Date.now() - started, { minMs, maxMs: ANSWER_DWELL_MAX_MS });
+      const id = window.setTimeout(() => { advanceTimer.current = null; goNextFromFeedback(); }, wait);
+      advanceTimer.current = id;
+      timers.current.push(id);
+    });
   };
 
   const recordWordResults = (results: Record<string, boolean>, extraWrong: Word[] = []) => {
@@ -152,14 +160,14 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
       setXp((v) => v + gained); setCoins((v) => v + 1);
       setCombo((c) => { const n = c + 1; setMaxCombo((m) => Math.max(m, n)); return n; });
       setCorrect((n) => n + 1); addFloat(gained); setZap((z) => z + 1); setFb({ ok: true, info, why: why.why, example: why.example }); setPhase("feedback");
-      void voltSay(pick(VOLT_PRAISE), "happy", opts.enAfter); scheduleAdvance(2400);
+      scheduleAdvanceAfterSpeech(voltSay(pick(VOLT_PRAISE), "happy", opts.enAfter), 2200);
     } else {
       setCombo(0); setWrong((n) => n + 1);
       const nh = noHeart ? hearts : hearts - 1;
       if (!noHeart) setHearts(nh); setShake(true); later(() => setShake(false), 500);
-      setFb({ ok: false, info, why: why.why, example: why.example }); setPhase("feedback"); void voltSay(pick(VOLT_OOPS), "sad", opts.enAfter);
+      setFb({ ok: false, info, why: why.why, example: why.example }); setPhase("feedback");
       failPending.current = nh <= 0;
-      scheduleAdvance(2800);
+      scheduleAdvanceAfterSpeech(voltSay(pick(VOLT_OOPS), "sad", opts.enAfter), 2600);
     }
   };
 
@@ -191,7 +199,7 @@ function RunInner({ zone, quest, run, settings, playerName, startHearts, onFinis
 function TaskView({ ex, settings, judge, onMatchPenalty, addNewWord, advanceIntro, setSpeakCount, onToast }: { ex: Exercise; settings: Settings; judge: (ok: boolean, opts?: JudgeOpts) => void; onMatchPenalty: () => void; addNewWord: (w: Word) => void; advanceIntro: () => void; setSpeakCount: Dispatch<SetStateAction<number>>; onToast: (t: Omit<Toast, "id">) => void }) {
   const rate = settings.rate;
   const gender = settings.voiceGender;
-  if (ex.kind === "intro") return (<div className="text-center anim-slide-up"><span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">Новое слово</span><div className="text-6xl mt-4" aria-hidden="true">{ex.word.emoji}</div><div className="font-display text-5xl md:text-6xl text-white mt-2" style={{ textShadow: "0 0 24px rgba(0,229,255,0.5)" }}>{ex.word.en}</div><div className="text-white/70 font-extrabold text-xl mt-3">{ex.word.ru}</div><button onClick={() => speak(ex.word.en, { rate, gender })} className="btn-arcade mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm"><IconSpeaker className="w-4 h-4" /> Послушать ещё</button><div className="mt-7"><NeonButton tone="lime" size="lg" onClick={() => { addNewWord(ex.word); advanceIntro(); }}>Запомнил! <IconArrowRight className="w-5 h-5" /></NeonButton></div></div>);
+  if (ex.kind === "intro") return (<div className="text-center anim-slide-up"><span className="font-display text-[10px] uppercase tracking-[0.3em] text-neon">Новое слово</span><div className="text-6xl mt-4" aria-hidden="true">{ex.word.emoji}</div><div className="font-display text-5xl md:text-6xl text-white mt-2" style={{ textShadow: "0 0 24px rgba(0,229,255,0.5)" }}>{ex.word.en}</div><div className="text-white/70 font-extrabold text-xl mt-3">{ex.word.ru}</div><button onClick={() => speak(ex.word.en, { rate, gender })} className="btn-arcade mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-panel2 border-2 border-neon/60 text-neon font-extrabold text-sm"><IconSpeaker className="w-4 h-4" /> Послушать ещё</button><div className="mt-7"><NeonButton tone="lime" size="lg" onClick={() => { addNewWord(ex.word); stopSpeaking(); advanceIntro(); }}>Запомнил! <IconArrowRight className="w-5 h-5" /></NeonButton></div></div>);
   if (ex.kind === "listenChoice" || ex.kind === "ruToEn" || ex.kind === "enToRu") {
     const prompt = ex.kind === "listenChoice" ? "Прослушай и выбери перевод" : ex.kind === "ruToEn" ? "Как сказать по-английски:" : "Что значит это слово:";
     const shown = ex.kind === "listenChoice" ? null : ex.kind === "ruToEn" ? ex.word.ru.toUpperCase() : ex.word.en;

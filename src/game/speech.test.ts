@@ -8,14 +8,17 @@ import {
   pickVoiceFrom,
   planSpeech,
   pronunciationScore,
+  remainingDwellMs,
   resetSpeechRuntime,
   setSpeechSkipHandler,
   setTtsHostForTests,
   speak,
   speechMatches,
   startListening,
+  stopSpeaking,
   sttHelp,
   ttsCancelPauseMs,
+  waitForVoices,
 } from "./speech";
 
 afterEach(() => {
@@ -109,11 +112,16 @@ describe("phone voice degrade", () => {
     expect(pickVoiceFrom(ruOnly, "en-US")).toBeNull();
   });
 
-  it("plans a skip when English would be read by a Russian voice", () => {
-    expect(planSpeech("hello", {}, ruOnly)).toEqual({ action: "skip", reason: "no-en-voice" });
-    const planned = planSpeech("hello", {}, enGb);
+  it("still plans English with lang-only when there is no en voice", () => {
+    const planned = planSpeech("hello", {}, ruOnly);
     expect(planned.action).toBe("speak");
-    if (planned.action === "speak") expect(planned.voice?.name).toBe("Daniel");
+    if (planned.action === "speak") {
+      expect(planned.voice).toBeNull();
+      expect(planned.lang).toBe("en-US");
+    }
+    const withEn = planSpeech("hello", {}, enGb);
+    expect(withEn.action).toBe("speak");
+    if (withEn.action === "speak") expect(withEn.voice?.name).toBe("Daniel");
   });
 
   it("still plans Russian Volt lines without an English voice", () => {
@@ -139,28 +147,79 @@ describe("phone voice degrade", () => {
   });
 
   it("explains silence and a missing mic in kid language", () => {
-    expect(noEnglishVoiceHelp().title).toMatch(/голоса/i);
+    expect(noEnglishVoiceHelp().title).toMatch(/голос/i);
     expect(sttHelp("unsupported").desc).toMatch(/напиши/i);
     expect(sttHelp("denied").title).toMatch(/микрофон/i);
   });
 
-  it("skips English TTS and notifies once when no en voice exists", async () => {
-    const spoken: string[] = [];
+  it("speaks English with lang=en-US and no voice when only Russian voices exist", async () => {
+    const spoken: { text: string; lang: string; voiceName: string | null }[] = [];
     const skip = vi.fn();
     setTtsHostForTests({
       getVoices: () => ruOnly,
       cancel: () => undefined,
       resume: () => undefined,
       paused: false,
-      speak: (job) => { spoken.push(job.text); job.onend(); },
+      speak: (job) => { spoken.push({ text: job.text, lang: job.lang, voiceName: job.voiceName }); job.onend(); },
+    });
+    setSpeechSkipHandler(skip);
+    const first = await speak("hello", { interrupt: true });
+    expect(first.spoken).toBe(true);
+    expect(spoken[0]).toEqual({ text: "hello", lang: "en-US", voiceName: null });
+    expect(skip).not.toHaveBeenCalled();
+  });
+
+  it("notifies once if lang-only English stays silent", async () => {
+    const skip = vi.fn();
+    setTtsHostForTests({
+      getVoices: () => ruOnly,
+      cancel: () => undefined,
+      resume: () => undefined,
+      paused: false,
+      speak: (job) => { job.onerror(); },
     });
     setSpeechSkipHandler(skip);
     const first = await speak("hello", { interrupt: true });
     const second = await speak("cat", { interrupt: true });
     expect(first).toEqual({ spoken: false, reason: "no-en-voice" });
     expect(second.reason).toBe("no-en-voice");
-    expect(spoken).toEqual([]);
     expect(skip).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the synth twice so Chrome drops the previous utterance", () => {
+    const cancel = vi.fn();
+    setTtsHostForTests({
+      getVoices: () => enGb,
+      cancel,
+      resume: () => undefined,
+      paused: false,
+      speak: (job) => { job.onend(); },
+    });
+    stopSpeaking();
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for voiceschanged when the first getVoices is empty", async () => {
+    let list: { lang: string; name: string }[] = [];
+    let notify: (() => void) | undefined;
+    const pending = waitForVoices({
+      getVoices: () => list,
+      timeoutMs: 5_000,
+      subscribe: (fn) => {
+        notify = fn;
+        return () => undefined;
+      },
+      delay: () => new Promise(() => undefined),
+    });
+    list = [{ lang: "en-US", name: "Samantha" }];
+    notify?.();
+    await expect(pending).resolves.toEqual([{ lang: "en-US", name: "Samantha" }]);
+  });
+
+  it("keeps a readable pause after speech before auto-advance", () => {
+    expect(remainingDwellMs(800, { minMs: 2200, maxMs: 6500, afterSpeechMs: 550 })).toBe(1400);
+    expect(remainingDwellMs(3000, { minMs: 2200, maxMs: 6500, afterSpeechMs: 550 })).toBe(550);
+    expect(remainingDwellMs(8000, { minMs: 2200, maxMs: 6500, afterSpeechMs: 550 })).toBe(0);
   });
 
   it("speaks English with an en-GB voice through the mock synth", async () => {

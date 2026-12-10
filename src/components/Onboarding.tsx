@@ -2,7 +2,7 @@ import { useState } from "react";
 import { GRADES, skinForGrade } from "../curriculum";
 import { PLACEMENT } from "../game/content";
 import { IconArrowRight, IconBolt, IconCheck, IconGear, IconSpeaker, PlayerAvatar, VoltRobot } from "./icons";
-import { speak, ttsSupported } from "../game/speech";
+import { remainingDwellMs, speak, stopSpeaking, ttsSupported } from "../game/speech";
 import type { GameState, Grade, Settings } from "../game/types";
 import { Bar, NeonButton } from "./ui";
 import SettingsModal, { type CloudSettingsProps } from "./SettingsModal";
@@ -26,8 +26,17 @@ export default function Onboarding({ onComplete, state, onPatch, cloud }: { onCo
     setPicked(opt);
     const ok = opt === q.answer;
     if (ok) setCorrectCount((c) => c + 1);
-    if (ttsSupported) speak(q.answer, { rate: 0.8, gender: state.settings.voiceGender });
-    setTimeout(() => { setPicked(null); if (qIdx + 1 < PLACEMENT.length) setQIdx(qIdx + 1); else setStep(2); }, 900);
+    const started = Date.now();
+    const spoken = ttsSupported ? speak(q.answer, { rate: 0.8, gender: state.settings.voiceGender }) : Promise.resolve();
+    void Promise.resolve(spoken).catch(() => undefined).then(() => {
+      const wait = remainingDwellMs(Date.now() - started, { minMs: 1800, maxMs: 5000, afterSpeechMs: 400 });
+      window.setTimeout(() => {
+        stopSpeaking();
+        setPicked(null);
+        if (qIdx + 1 < PLACEMENT.length) setQIdx(qIdx + 1);
+        else setStep(2);
+      }, wait);
+    });
   };
 
   const startLevel = correctCount >= 8 ? 3 : correctCount >= 5 ? 2 : 1;

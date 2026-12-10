@@ -151,6 +151,8 @@ export default function App() {
     return () => window.removeEventListener("storage", onStorage);
   }, [corruptRaw]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+  useEffect(() => { stopSpeaking(); }, [tab]);
+  useEffect(() => { if (settingsOpen) stopSpeaking(); }, [settingsOpen]);
   useEffect(() => {
     document.documentElement.classList.toggle("skin-efir", state.skin === "efir");
     return () => document.documentElement.classList.remove("skin-efir");
@@ -255,7 +257,7 @@ export default function App() {
   };
   const dueCount = dueWords(state).length;
 
-  const goTab = (t: HubView) => { setTab(t); writeHash(t); };
+  const goTab = (t: HubView) => { stopSpeaking(); setTab(t); writeHash(t); };
   const startQuest = (zone: Zone, quest: QuestDef | null) => {
     if (quest && !isProjectOpen(state, zone, quest)) {
       const write = planetWriteQuest(zone);
@@ -277,6 +279,7 @@ export default function App() {
   };
   const stayInQuest = () => setLeaveQuestConfirm(false);
   const leaveQuest = () => {
+    stopSpeaking();
     inProgressRef.current = false;
     activeRef.current = null;
     setLeaveQuestConfirm(false);

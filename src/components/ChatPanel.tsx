@@ -21,7 +21,7 @@ export default function ChatPanel({ state, onAppend, onToast, onSpeakSuccess }: 
   onSpeakSuccess: (stars: 2 | 3) => void;
 }) {
   const [mode, setMode] = useState<"speak" | "talk">("speak");
-  useEffect(() => { if (mode === "talk") stopSpeaking(); }, [mode]);
+  useEffect(() => { stopSpeaking(); }, [mode]);
   return (
     <div className="px-4 max-w-3xl mx-auto w-full py-6">
       <div className="flex gap-2 mb-4">
