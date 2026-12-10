@@ -9,7 +9,7 @@ import SettingsModal, { type CloudSettingsProps } from "./SettingsModal";
 
 const AVATARS = [{ name: "Робо-Макс" }, { name: "Лис Тесла" }, { name: "Дракон Вольт" }, { name: "Космо-Дэн" }, { name: "Спайдер" }];
 
-export default function Onboarding({ onComplete, state, onPatch, cloud }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void; cloud?: CloudSettingsProps }) {
+export default function Onboarding({ onComplete, state, onPatch, cloud, onBack }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void; cloud?: CloudSettingsProps; onBack?: () => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(0);
@@ -47,7 +47,10 @@ export default function Onboarding({ onComplete, state, onPatch, cloud }: { onCo
       <div className="w-full max-w-lg relative">
         {step === 0 && (
           <div className="anim-slide-up bg-deep/90 border-2 border-edge rounded-3xl p-8 shadow-[0_0_60px_rgba(139,92,246,0.3)]">
-            <button onClick={() => setSettingsOpen(true)} className="btn-arcade absolute top-4 right-4 w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-neon hover:border-neon/60 flex items-center justify-center" aria-label="Настройки"><IconGear className="w-5 h-5" /></button>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              {onBack ? <button type="button" onClick={onBack} className="btn-arcade px-3 h-10 rounded-xl bg-panel border-2 border-edge text-white/70 hover:text-neon hover:border-neon/60 font-extrabold text-xs">Назад</button> : <span />}
+              <button type="button" onClick={() => setSettingsOpen(true)} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-neon hover:border-neon/60 flex items-center justify-center" aria-label="Настройки"><IconGear className="w-5 h-5" /></button>
+            </div>
             <div className="flex items-center gap-4 mb-2">
               <div className="anim-bobble shrink-0"><VoltRobot mood="cool" className="w-20 h-20" /></div>
               <div><h1 className="font-display text-3xl leading-none"><span className="text-neon neon-cyan">NEON</span> <span className="text-pinky neon-pink">ENGLISH</span></h1><p className="text-white/70 font-bold text-sm mt-1">Квест-репетитор английского языка</p></div>

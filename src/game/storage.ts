@@ -1,4 +1,14 @@
 import { parseGrade, skinForGrade } from "../curriculum";
+import {
+  activeStudent,
+  bumpFamilyWrite,
+  isFamilySave,
+  parsePersisted,
+  putStudent,
+  trimFamilyChat,
+  wrapLegacyState,
+  type FamilySave,
+} from "./family";
 import { MAIN_ZONES, migrateQuests } from "./map";
 import type { GameState, Skin } from "./types";
 
@@ -6,7 +16,7 @@ export const SAVE_KEY = "neon-english-tutor-v1";
 export const SAVE_BACKUP_KEY = "neon-english-tutor-v1.bak";
 
 export type LoadResult =
-  | { ok: true; state: GameState }
+  | { ok: true; state: GameState; family: FamilySave }
   | { ok: false; raw: string };
 
 function isSaveRecord(value: unknown): value is Partial<GameState> {
@@ -44,6 +54,7 @@ export function defaultState(): GameState {
     skin: "quest",
     canDo: {},
     createdAt: Date.now(),
+    resetGen: 0,
     saveRev: 0,
     savedAt: 0,
     projectGranted: {},
@@ -75,6 +86,7 @@ export function hydrateState(parsed: Partial<GameState>): GameState {
     skin,
     canDo,
     ...migrateProjectGrants(quests, parsed),
+    resetGen: typeof parsed.resetGen === "number" && Number.isFinite(parsed.resetGen) && parsed.resetGen >= 0 ? Math.floor(parsed.resetGen) : 0,
     saveRev: typeof parsed.saveRev === "number" && Number.isFinite(parsed.saveRev) && parsed.saveRev >= 0 ? Math.floor(parsed.saveRev) : 0,
     savedAt: typeof parsed.savedAt === "number" && Number.isFinite(parsed.savedAt) ? parsed.savedAt : 0,
   };
@@ -114,6 +126,12 @@ export function migrateProjectGrants(
  * Read the live save. A parse/hydrate failure copies the raw string to the backup
  * key and returns `{ ok: false }` — it never writes `defaultState()` over SAVE_KEY.
  */
+function familyFromParsed(parsed: unknown, hydrate: (parsed: Partial<GameState>) => GameState = hydrateState): FamilySave {
+  if (isFamilySave(parsed)) return parsePersisted(parsed);
+  if (!isSaveRecord(parsed)) throw new Error("save is not an object");
+  return wrapLegacyState(hydrate(parsed));
+}
+
 export function loadState(hydrate: (parsed: Partial<GameState>) => GameState = hydrateState): LoadResult {
   let raw: string | null = null;
   try {
@@ -121,14 +139,27 @@ export function loadState(hydrate: (parsed: Partial<GameState>) => GameState = h
   } catch {
     return { ok: false, raw: "" };
   }
-  if (raw == null || raw === "") return { ok: true, state: defaultState() };
+  if (raw == null || raw === "") {
+    const family = wrapLegacyState(defaultState());
+    return { ok: true, state: activeStudent(family), family };
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isSaveRecord(parsed)) throw new Error("save is not an object");
-    return { ok: true, state: hydrate(parsed) };
+    const family = familyFromParsed(parsed, hydrate);
+    return { ok: true, state: activeStudent(family), family };
   } catch {
     writeCorruptBackup(raw);
     return { ok: false, raw };
+  }
+}
+
+export function readFamilyFromDisk(): FamilySave | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw == null || raw === "") return null;
+    return familyFromParsed(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
   }
 }
 
@@ -148,9 +179,20 @@ function isCardState(value: unknown): boolean {
  * Import gate. A real export always has `v: 1`, a named profile, and a `quests`
  * object (empty `{}` is fine). `{ "v": 1 }` and name-only files are rejected.
  */
+export function parseImportedSave(raw: string): FamilySave | GameState | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isFamilySave(parsed)) return parsePersisted(parsed);
+    return parseImportedState(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function parseImportedState(raw: string): GameState | null {
   try {
     const parsed: unknown = JSON.parse(raw);
+    if (isFamilySave(parsed)) return activeStudent(parsePersisted(parsed));
     if (!isSaveRecord(parsed) || parsed.v !== 1) return null;
     const profile = parsed.profile;
     if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
@@ -192,6 +234,10 @@ export function exportState(s: GameState): string {
   return JSON.stringify(s);
 }
 
+export function exportFamily(family: FamilySave): string {
+  return JSON.stringify(family);
+}
+
 /** Keep a short recent thread if a full save hits quota. Chat is the usual bloat. */
 export const CHAT_QUOTA_KEEP = 12;
 
@@ -201,9 +247,8 @@ export function readDiskSaveRev(): number {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return 0;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isSaveRecord(parsed) || typeof parsed.saveRev !== "number" || !Number.isFinite(parsed.saveRev)) return 0;
-    return Math.max(0, Math.floor(parsed.saveRev));
+    const family = familyFromParsed(JSON.parse(raw) as unknown);
+    return family.saveRev;
   } catch {
     return 0;
   }
@@ -213,12 +258,12 @@ export function isStaleWrite(localRev: number, diskRev: number): boolean {
   return diskRev > localRev;
 }
 
-export function hydrateFromStorageEvent(key: string | null, newValue: string | null): GameState | null {
+export function hydrateFromStorageEvent(key: string | null, newValue: string | null): FamilySave | null {
   if (key !== SAVE_KEY || newValue == null || newValue === "") return null;
   try {
     const parsed: unknown = JSON.parse(newValue);
-    if (!isSaveRecord(parsed)) return null;
-    return hydrateState(parsed);
+    if (!parsed || typeof parsed !== "object") return null;
+    return familyFromParsed(parsed);
   } catch {
     return null;
   }
@@ -234,6 +279,7 @@ export type SaveResult = {
   trimmed?: boolean;
   droppedBackup?: boolean;
   state: GameState;
+  family: FamilySave;
 };
 
 function isQuotaError(error: unknown): boolean {
@@ -247,27 +293,28 @@ export function trimChat(s: GameState, keep: number): GameState {
   return { ...s, chat: s.chat.slice(-keep) };
 }
 
-function writeSave(s: GameState): void {
-  localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+function writeSave(family: FamilySave): void {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(family));
+}
+
+function failSave(s: GameState, family: FamilySave, extra: Partial<SaveResult> = {}): SaveResult {
+  return { ok: false, state: s, family, ...extra };
 }
 
 /** Write an adopted cloud/tab save as-is so we do not bump saveRev. */
-export function writeAdoptedSave(s: GameState): void {
-  writeSave(s);
+export function writeAdoptedSave(s: GameState | FamilySave): void {
+  writeSave(parsePersisted(s));
 }
 
-/**
- * Persist the live save. On quota: shrink chat, then drop `.bak` (old corrupt
- * snapshot, not live stars) and retry. Never used while the recovery screen is open.
- */
-export function saveState(s: GameState, opts?: { force?: boolean; localRev?: number }): SaveResult {
+function persistFamily(family: FamilySave, opts?: { force?: boolean; localRev?: number }): SaveResult {
   const diskRev = readDiskSaveRev();
-  const localRev = Math.max(opts?.localRev ?? 0, typeof s.saveRev === "number" ? s.saveRev : 0);
+  const localRev = Math.max(0, opts?.localRev ?? family.saveRev);
+  const active = activeStudent(family);
   if (!opts?.force && isStaleWrite(localRev, diskRev)) {
-    return { ok: false, reason: "stale", state: s };
+    return failSave(active, family, { reason: "stale" });
   }
 
-  let current: GameState = { ...s, saveRev: Math.max(diskRev, localRev) + 1, savedAt: Date.now() };
+  let current = bumpFamilyWrite(family, diskRev, localRev);
   let trimmed = false;
   let droppedBackup = false;
 
@@ -280,40 +327,57 @@ export function saveState(s: GameState, opts?: { force?: boolean; localRev?: num
     }
   };
 
+  const okResult = (): SaveResult => ({
+    ok: true,
+    trimmed: trimmed || undefined,
+    droppedBackup: droppedBackup || undefined,
+    state: activeStudent(current),
+    family: current,
+  });
+
   const first = attempt();
-  if (first.ok) return { ok: true, state: current };
+  if (first.ok) return okResult();
+  if (first.reason !== "quota") return failSave(active, family, { reason: first.reason });
 
-  if (first.reason !== "quota") return { ok: false, reason: first.reason, state: s };
+  current = trimFamilyChat(current, CHAT_QUOTA_KEEP);
+  trimmed = true;
+  const afterSoft = attempt();
+  if (afterSoft.ok) return okResult();
+  if (afterSoft.reason !== "quota") return failSave(active, family, { reason: afterSoft.reason, trimmed });
 
-  if (current.chat.length > CHAT_QUOTA_KEEP) {
-    current = trimChat(current, CHAT_QUOTA_KEEP);
-    trimmed = true;
-    const afterSoft = attempt();
-    if (afterSoft.ok) return { ok: true, trimmed, state: current };
-    if (afterSoft.reason !== "quota") return { ok: false, reason: afterSoft.reason, trimmed, state: s };
-  }
-
-  if (current.chat.length > 0) {
-    current = trimChat(current, 0);
-    trimmed = true;
-    const afterEmpty = attempt();
-    if (afterEmpty.ok) return { ok: true, trimmed, state: current };
-    if (afterEmpty.reason !== "quota") return { ok: false, reason: afterEmpty.reason, trimmed, state: s };
-  }
+  current = trimFamilyChat(current, 0);
+  const afterEmpty = attempt();
+  if (afterEmpty.ok) return okResult();
+  if (afterEmpty.reason !== "quota") return failSave(active, family, { reason: afterEmpty.reason, trimmed });
 
   try {
     if (localStorage.getItem(SAVE_BACKUP_KEY) != null) {
       localStorage.removeItem(SAVE_BACKUP_KEY);
       droppedBackup = true;
       const afterBak = attempt();
-      if (afterBak.ok) return { ok: true, trimmed, droppedBackup, state: current };
-      if (afterBak.reason !== "quota") return { ok: false, reason: afterBak.reason, trimmed, droppedBackup, state: s };
+      if (afterBak.ok) return okResult();
+      if (afterBak.reason !== "quota") return failSave(active, family, { reason: afterBak.reason, trimmed, droppedBackup });
     }
   } catch {
     /* ignore backup removal failures */
   }
 
-  return { ok: false, reason: "quota", trimmed, droppedBackup, state: s };
+  return failSave(active, family, { reason: "quota", trimmed, droppedBackup });
+}
+
+/**
+ * Persist the live save. On quota: shrink chat, then drop `.bak` (old corrupt
+ * snapshot, not live stars) and retry. Never used while the recovery screen is open.
+ * A GameState argument updates the active student inside the family roster.
+ */
+export function saveState(s: GameState, opts?: { force?: boolean; localRev?: number }): SaveResult {
+  const disk = readFamilyFromDisk();
+  const family = disk ? putStudent(disk, disk.activeId, s) : wrapLegacyState(s);
+  return persistFamily(family, { force: opts?.force, localRev: opts?.localRev ?? s.saveRev });
+}
+
+export function saveFamily(family: FamilySave, opts?: { force?: boolean; localRev?: number }): SaveResult {
+  return persistFamily(family, opts);
 }
 
 export function formatLocalDate(d: Date): string {

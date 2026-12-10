@@ -1,7 +1,7 @@
 import type { CloudSyncResult } from "./cloud";
 import { CloudNetworkError, CloudStaleError } from "./cloud";
+import type { FamilySave } from "./family";
 import { foreignSaveAction } from "./storage";
-import type { GameState } from "./types";
 
 export const CLOUD_PREF_KEY = "neon-english-tutor-cloud-pref";
 export const CLOUD_PUSH_DEBOUNCE_MS = 800;
@@ -105,8 +105,8 @@ export function planCloudAdopt(inQuest: boolean): "apply" | "defer" {
 
 export type CloudApplyPlan =
   | { kind: "keep" }
-  | { kind: "defer"; state: GameState }
-  | { kind: "apply"; state: GameState };
+  | { kind: "defer"; state: FamilySave }
+  | { kind: "apply"; state: FamilySave };
 
 export function planCloudResult(result: CloudSyncResult, inQuest: boolean): CloudApplyPlan {
   if (result.action !== "adopt") return { kind: "keep" };

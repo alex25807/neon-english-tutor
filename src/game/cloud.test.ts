@@ -7,6 +7,7 @@ import {
   createMemoryCloudProvider,
   pickNewerRev,
 } from "./cloud";
+import { LEGACY_STUDENT_ID, activeStudent, addStudent, deleteStudent, namedStudents, parsePersisted, resetStudent, wrapLegacyState } from "./family";
 import { defaultState, SAVE_KEY, saveState } from "./storage";
 import type { GameState } from "./types";
 
@@ -44,8 +45,10 @@ describe("CloudSync with no provider", () => {
     const afterSave = await sync.notifyLocalSave(local);
     const afterPull = await sync.reconcile(local);
     const afterFlush = await sync.flush();
-    expect(afterSave).toEqual({ state: local, action: "none", queued: false });
-    expect(afterPull).toEqual({ state: local, action: "none", queued: false });
+    expect(afterSave.action).toBe("none");
+    expect(activeStudent(afterSave.state).xp).toBe(12);
+    expect(afterPull.action).toBe("none");
+    expect(activeStudent(afterPull.state).xp).toBe(12);
     expect(afterFlush).toEqual({ action: "none", queued: false });
     expect(sync.getProvider()).toBeNull();
     expect(sync.hasPending()).toBe(false);
@@ -65,9 +68,9 @@ describe("two devices on one memory cloud", () => {
 
     const onTablet = await tablet.reconcile(hero({ xp: 0, saveRev: 1 }));
     expect(onTablet.action).toBe("adopt");
-    expect(onTablet.state.xp).toBe(40);
+    expect(activeStudent(onTablet.state).xp).toBe(40);
     expect(onTablet.state.saveRev).toBe(4);
-    expect(onTablet.state.quests["u2-write"]?.stars).toBe(3);
+    expect(activeStudent(onTablet.state).quests["u2-write"]?.stars).toBe(3);
   });
 
   it("pushes a newer local save over an older cloud", async () => {
@@ -79,7 +82,7 @@ describe("two devices on one memory cloud", () => {
     expect(result.action).toBe("push");
     const pulled = await cloud.pull();
     expect(pulled?.saveRev).toBe(5);
-    expect(pulled?.state.xp).toBe(99);
+    expect(activeStudent(pulled!.state).xp).toBe(99);
   });
 
   it("leaves local as-is when saveRev matches", async () => {
@@ -90,10 +93,10 @@ describe("two devices on one memory cloud", () => {
     const sync = new CloudSync(cloud);
     const result = await sync.reconcile(hero({ xp: 7, saveRev: 3, coins: 1 }));
     expect(result.action).toBe("none");
-    expect(result.state.coins).toBe(1);
+    expect(activeStudent(result.state).coins).toBe(1);
     const pulled = await cloud.pull();
-    expect(pulled?.state.xp).toBe(7);
-    expect(pulled?.state.coins).toBe(0);
+    expect(activeStudent(pulled!.state).xp).toBe(7);
+    expect(activeStudent(pulled!.state).coins).toBe(0);
   });
 });
 
@@ -117,7 +120,7 @@ describe("offline queue", () => {
     expect(sync.hasPending()).toBe(false);
     const pulled = await cloud.pull();
     expect(pulled?.saveRev).toBe(2);
-    expect(pulled?.state.xp).toBe(8);
+    expect(activeStudent(pulled!.state).xp).toBe(8);
   });
 });
 
@@ -142,8 +145,8 @@ describe("network error does not break local saveState", () => {
     box.online = false;
     const clouded = await sync.notifyLocalSave(saved.state);
     expect(clouded.queued).toBe(true);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(33);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).saveRev).toBe(saved.state.saveRev);
+    expect(activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!))).xp).toBe(33);
+    expect(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!)).saveRev).toBe(saved.state.saveRev);
   });
 });
 
@@ -157,13 +160,13 @@ describe("force push", () => {
     const ordinary = await sync.notifyLocalSave({ ...reset, saveRev: 0 });
     expect(ordinary.action).toBe("stale");
     const pulledAfterStale = await cloud.pull();
-    expect(pulledAfterStale?.state.xp).toBe(80);
+    expect(activeStudent(pulledAfterStale!.state).xp).toBe(80);
 
     const forced = await sync.forcePush({ ...reset, saveRev: 0 });
     expect(forced.action).toBe("push");
     const pulled = await cloud.pull();
-    expect(pulled?.state.profile).toBeNull();
-    expect(pulled?.state.xp).toBe(0);
+    expect(activeStudent(pulled!.state).profile).toBeNull();
+    expect(activeStudent(pulled!.state).xp).toBe(0);
     expect(pulled?.saveRev).toBe(0);
   });
 });
@@ -177,12 +180,12 @@ describe("switch provider", () => {
     const local = hero({ xp: 21, saveRev: 6 });
     const sync = new CloudSync(yandex);
     await sync.notifyLocalSave(local);
-    expect((await yandex.pull())?.state.xp).toBe(21);
+    expect(activeStudent((await yandex.pull())!.state).xp).toBe(21);
 
     const switched = await sync.switchProvider(firebase, local);
     expect(sync.getProvider()?.id).toBe("firebase");
     expect(switched.action).toBe("push");
-    expect((await firebase.pull())?.state.xp).toBe(21);
+    expect(activeStudent((await firebase.pull())!.state).xp).toBe(21);
     expect((await firebase.pull())?.saveRev).toBe(6);
 
     const back = await sync.switchProvider(null, local);
@@ -198,7 +201,48 @@ describe("switch provider", () => {
     const sync = new CloudSync(yandex);
     const result = await sync.switchProvider(firebase, hero({ xp: 4, saveRev: 2 }));
     expect(result.action).toBe("adopt");
-    expect(result.state.xp).toBe(100);
+    expect(activeStudent(result.state).xp).toBe(100);
     expect(result.state.saveRev).toBe(10);
+  });
+});
+
+describe("family roster on one cloud", () => {
+  it("keeps students added on different devices", async () => {
+    const box = createMemoryCloudBox();
+    const phone = new CloudSync(createMemoryCloudProvider({ box }));
+    const tablet = new CloudSync(createMemoryCloudProvider({ box }));
+    const mira = wrapLegacyState(hero({ xp: 5, saveRev: 2 }));
+    await phone.notifyLocalSave(addStudent(mira, hero({ profile: { name: "Лёва", avatar: 1 }, xp: 1, saveRev: 2 })));
+    const onTablet = await tablet.reconcile(mira);
+    expect(namedStudents(onTablet.state)).toHaveLength(2);
+    expect(namedStudents(onTablet.state).map((s) => s.state.profile?.name).sort()).toEqual(["Лёва", "Мира"]);
+  });
+
+  it("lets a local reset beat an older high-rev cloud copy", async () => {
+    const box = createMemoryCloudBox();
+    const cloud = createMemoryCloudProvider({ box });
+    await cloud.push(hero({ xp: 90, saveRev: 99, resetGen: 0 }), 99);
+    const sync = new CloudSync(cloud);
+    const reset = resetStudent(wrapLegacyState(hero({ xp: 90, saveRev: 20, resetGen: 0 })), LEGACY_STUDENT_ID);
+    const result = await sync.reconcile(reset);
+    expect(activeStudent(result.state).xp).toBe(0);
+    expect(activeStudent(result.state).resetGen).toBe(1);
+    const pulled = await cloud.pull();
+    expect(activeStudent(pulled!.state).xp).toBe(0);
+  });
+
+  it("does not revive a deleted student from an older device copy", async () => {
+    const box = createMemoryCloudBox();
+    const phone = new CloudSync(createMemoryCloudProvider({ box }));
+    const tablet = new CloudSync(createMemoryCloudProvider({ box }));
+    const both = addStudent(wrapLegacyState(hero({ xp: 8, saveRev: 4 })), hero({ profile: { name: "Лёва", avatar: 1 }, xp: 3, saveRev: 4 }));
+    await phone.notifyLocalSave(both);
+    const levaId = namedStudents(both).find((s) => s.state.profile?.name === "Лёва")!.id;
+    const afterDelete = deleteStudent(both, levaId);
+    const forced = await phone.forcePush(afterDelete);
+    expect(forced.action).toBe("push");
+    const onTablet = await tablet.reconcile(both);
+    expect(onTablet.state.students[levaId]).toBeUndefined();
+    expect(namedStudents(onTablet.state).map((s) => s.state.profile?.name)).toEqual(["Мира"]);
   });
 });
