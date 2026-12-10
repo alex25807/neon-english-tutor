@@ -251,6 +251,11 @@ function writeSave(s: GameState): void {
   localStorage.setItem(SAVE_KEY, JSON.stringify(s));
 }
 
+/** Write an adopted cloud/tab save as-is so we do not bump saveRev. */
+export function writeAdoptedSave(s: GameState): void {
+  writeSave(s);
+}
+
 /**
  * Persist the live save. On quota: shrink chat, then drop `.bak` (old corrupt
  * snapshot, not live stars) and retry. Never used while the recovery screen is open.

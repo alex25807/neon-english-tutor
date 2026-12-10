@@ -88,6 +88,7 @@ describe("yandex function protocol", () => {
     });
     const empty = await handler(event());
     expect(empty.statusCode).toBe(404);
+    expect(JSON.parse(empty.body).user).toEqual({ id: "42", login: "", name: "42" });
 
     const state = { ...defaultState(), xp: 20, saveRev: 3 };
     const put = await handler(event({

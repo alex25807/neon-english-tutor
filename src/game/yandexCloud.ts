@@ -6,6 +6,7 @@ import {
   type CloudPushOpts,
   type CloudSnapshot,
 } from "./cloud";
+import { parseYandexAccount, type YandexAccount } from "./cloudSession";
 import { hydrateState } from "./storage";
 import type { GameState } from "./types";
 
@@ -218,6 +219,7 @@ export type YandexCloudProvider = CloudProvider & {
   login(): Promise<void>;
   logout(): void;
   isSignedIn(): boolean;
+  getAccount(): YandexAccount | null;
 };
 
 export function createYandexCloudProvider(opts: {
@@ -255,6 +257,21 @@ export function createYandexCloudProvider(opts: {
     return accessToken;
   };
 
+  let account: YandexAccount | null = null;
+
+  const readPayload = async (res: Response): Promise<Record<string, unknown>> => {
+    try {
+      const payload = await res.json() as unknown;
+      if (!payload || typeof payload !== "object") return {};
+      const obj = payload as Record<string, unknown>;
+      const parsed = parseYandexAccount(obj.user);
+      if (parsed) account = parsed;
+      return obj;
+    } catch {
+      return {};
+    }
+  };
+
   const request = async (method: string, body?: unknown): Promise<Response> => {
     const token = requireToken();
     try {
@@ -281,21 +298,21 @@ export function createYandexCloudProvider(opts: {
     },
     logout() {
       tokenStore.clear();
+      account = null;
     },
     isSignedIn() {
       return Boolean(tokenStore.get()?.accessToken);
     },
+    getAccount() {
+      return account;
+    },
     async pull() {
       const res = await request("GET");
+      const payload = await readPayload(res);
       if (res.status === 404) return null;
       if (res.status === 401 || res.status === 403) throw new CloudNetworkError("yandex unauthorized");
       if (!res.ok) throw new CloudNetworkError(`yandex pull ${res.status}`);
-      let payload: unknown;
-      try {
-        payload = await res.json();
-      } catch {
-        throw new CloudNetworkError("yandex pull bad json");
-      }
+      if (!payload.state) throw new CloudNetworkError("yandex pull bad json");
       return snapshotFromPayload(payload as { state?: unknown; saveRev?: unknown });
     },
     async push(state: GameState, saveRev: number, pushOpts?: CloudPushOpts) {
@@ -304,6 +321,7 @@ export function createYandexCloudProvider(opts: {
         saveRev,
         force: Boolean(pushOpts?.force),
       });
+      await readPayload(res);
       if (res.status === 409) throw new CloudStaleError("yandex save is newer");
       if (res.status === 401 || res.status === 403) throw new CloudNetworkError("yandex unauthorized");
       if (!res.ok) throw new CloudNetworkError(`yandex push ${res.status}`);

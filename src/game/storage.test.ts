@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, foreignSaveAction, formatLocalDate, hydrateFromStorageEvent, hydrateState, isStaleWrite, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, yesterdayStr } from "./storage";
+import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, foreignSaveAction, formatLocalDate, hydrateFromStorageEvent, hydrateState, isStaleWrite, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, writeAdoptedSave, yesterdayStr } from "./storage";
 import type { GameState } from "./types";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -465,5 +465,11 @@ describe("two-tab saves", () => {
     expect(reset.ok).toBe(true);
     expect(JSON.parse(store.getItem(SAVE_KEY)!).profile).toBeNull();
     expect(reset.state.saveRev).toBeGreaterThan(1);
+  });
+
+  it("writeAdoptedSave keeps the incoming saveRev", () => {
+    writeAdoptedSave({ ...defaultState(), xp: 4, saveRev: 7 });
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).saveRev).toBe(7);
+    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(4);
   });
 });

@@ -134,6 +134,16 @@ describe("YandexCloudProvider", () => {
     expect(headers[YANDEX_OAUTH_HEADER]).toBe("tok");
   });
 
+  it("reads the Yandex account name from a 404 (empty save) response", async () => {
+    const provider = createYandexCloudProvider({
+      functionUrl: "https://fn.example/save",
+      fetchImpl: (async () => jsonResponse(404, { error: "empty", user: { id: "7", login: "mira", name: "Мира" } })) as unknown as typeof fetch,
+      tokenStore: createMemoryTokenStore({ accessToken: "tok", expiresAt: Date.now() + 9999 }),
+    });
+    await expect(provider.pull()).resolves.toBeNull();
+    expect(provider.getAccount()).toEqual({ id: "7", name: "Мира" });
+  });
+
   it("returns null when the cloud has no save yet", async () => {
     const provider = createYandexCloudProvider({
       functionUrl: "https://fn.example/save",
