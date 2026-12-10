@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CloudNetworkError, CloudStaleError, CloudSync } from "./cloud";
+import { activeStudent } from "./family";
 import { defaultState } from "./storage";
 import type { GameState } from "./types";
 import {
@@ -304,7 +305,7 @@ describe("YandexCloudProvider", () => {
     });
     const snap = await provider.pull();
     expect(snap?.saveRev).toBe(4);
-    expect(snap?.state.xp).toBe(9);
+    expect(activeStudent(snap!.state).xp).toBe(9);
     expect(fetchImpl).toHaveBeenCalledOnce();
     const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(init.method).toBe("GET");
@@ -345,6 +346,8 @@ describe("YandexCloudProvider", () => {
     await expect(provider.push(hero({ xp: 1 }), 1)).rejects.toBeInstanceOf(CloudStaleError);
     const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body));
     expect(body.force).toBe(false);
+    expect(body.state.kind).toBe("family");
+    expect(activeStudent(body.state).xp).toBe(1);
 
     fetchImpl.mockImplementationOnce(async () => jsonResponse(200, { ok: true, saveRev: 0 }));
     await expect(provider.push(hero(), 0, { force: true })).resolves.toBeUndefined();
@@ -366,7 +369,7 @@ describe("YandexCloudProvider", () => {
     const local = hero({ xp: 12, saveRev: 3 });
     const result = await sync.notifyLocalSave(local);
     expect(result.queued).toBe(true);
-    expect(result.state.xp).toBe(12);
+    expect(activeStudent(result.state).xp).toBe(12);
   });
 
   it("stores the token from login() and then pulls", async () => {
@@ -385,7 +388,7 @@ describe("YandexCloudProvider", () => {
     expect(login).toHaveBeenCalledOnce();
     expect(provider.isSignedIn()).toBe(true);
     const snap = await provider.pull();
-    expect(snap?.state.xp).toBe(2);
+    expect(activeStudent(snap!.state).xp).toBe(2);
     const headers = ((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1]).headers as Record<string, string>;
     expect(headers.Authorization).toBe("OAuth fresh");
   });

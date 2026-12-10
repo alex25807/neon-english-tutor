@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isProjectOpen } from "./engine";
 import { MAIN_ZONES, migrateQuests } from "./map";
-import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportState, foreignSaveAction, formatLocalDate, hydrateFromStorageEvent, hydrateState, isStaleWrite, loadState, migrateProjectGrants, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveProgressSummary, saveState, todayStr, writeAdoptedSave, yesterdayStr } from "./storage";
+import { LEGACY_STUDENT_ID, activeStudent, addStudent, namedStudents, parsePersisted, wrapLegacyState } from "./family";
+import { CHAT_QUOTA_KEEP, commitImportedSave, defaultState, exportFamily, exportState, foreignSaveAction, formatLocalDate, hydrateFromStorageEvent, hydrateState, isStaleWrite, loadState, migrateProjectGrants, parseImportedSave, parseImportedState, SAVE_BACKUP_KEY, SAVE_KEY, saveFamily, saveProgressSummary, saveState, todayStr, writeAdoptedSave, yesterdayStr } from "./storage";
 import type { GameState } from "./types";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -254,6 +255,9 @@ describe("corrupt save load", () => {
     expect(result.state.profile?.name).toBe("Мира");
     expect(result.state.xp).toBe(120);
     expect(result.state.quests["u2-write"]).toEqual({ stars: 3, done: 1 });
+    expect(result.family.kind).toBe("family");
+    expect(result.family.activeId).toBe(LEGACY_STUDENT_ID);
+    expect(result.family.students[LEGACY_STUDENT_ID]?.xp).toBe(120);
     expect(store.getItem(SAVE_KEY)).toBe(raw);
     expect(store.setItem).not.toHaveBeenCalled();
     expect(store.data[SAVE_BACKUP_KEY]).toBeUndefined();
@@ -351,7 +355,7 @@ describe("save quota", () => {
     expect(result.ok).toBe(true);
     expect(result.reason).toBeUndefined();
     expect(result.trimmed).toBeUndefined();
-    const stored = JSON.parse(store.getItem(SAVE_KEY)!) as { xp: number; coins: number };
+    const stored = activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!)));
     expect(stored.xp).toBe(40);
     expect(stored.coins).toBe(7);
   });
@@ -360,8 +364,12 @@ describe("save quota", () => {
     const state = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, chat: bulkyChat(40) };
     store.setItem.mockImplementation((key: string, value: string) => {
       if (key === SAVE_KEY) {
-        const parsed = JSON.parse(value) as { chat?: unknown[] };
-        if ((parsed.chat?.length ?? 0) > CHAT_QUOTA_KEEP) throw quotaError();
+        const parsed = JSON.parse(value) as { chat?: unknown[]; students?: Record<string, { chat?: unknown[] }> };
+        const nested = parsed.students
+          ? Math.max(0, ...Object.values(parsed.students).map((s) => s.chat?.length ?? 0))
+          : 0;
+        const len = Math.max(parsed.chat?.length ?? 0, nested);
+        if (len > CHAT_QUOTA_KEEP) throw quotaError();
       }
       store.data[key] = String(value);
     });
@@ -370,7 +378,7 @@ describe("save quota", () => {
     expect(result.trimmed).toBe(true);
     expect(result.state.chat).toHaveLength(CHAT_QUOTA_KEEP);
     expect(result.state.chat[0].id).toBe("m-28");
-    const stored = JSON.parse(store.getItem(SAVE_KEY)!) as { chat: { id: string }[] };
+    const stored = activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!)));
     expect(stored.chat).toHaveLength(CHAT_QUOTA_KEEP);
     expect(store.setItem.mock.calls.filter(([key]) => key === SAVE_KEY).length).toBeGreaterThanOrEqual(2);
   });
@@ -411,28 +419,30 @@ describe("two-tab saves", () => {
     const a1 = saveState(a0);
     expect(a1.ok).toBe(true);
     expect(a1.state.saveRev).toBe(1);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(40);
+    expect(activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!))).xp).toBe(40);
 
     const bOld = { ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 0, saveRev: 0 };
     const b1 = saveState(bOld);
     expect(b1.ok).toBe(false);
     expect(b1.reason).toBe("stale");
-    const disk = JSON.parse(store.getItem(SAVE_KEY)!) as { xp: number; saveRev: number; quests: Record<string, { stars: number }> };
-    expect(disk.xp).toBe(40);
+    const disk = parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!));
+    const active = activeStudent(disk);
+    expect(active.xp).toBe(40);
     expect(disk.saveRev).toBe(1);
-    expect(disk.quests["u2-write"].stars).toBe(3);
+    expect(active.quests["u2-write"].stars).toBe(3);
 
     const a2 = saveState({ ...a1.state, xp: 80 });
     expect(a2.ok).toBe(true);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(80);
+    expect(activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!))).xp).toBe(80);
   });
 
   it("hydrates a storage event payload for the other tab", () => {
     const written = saveState({ ...defaultState(), profile: { name: "Лёва", avatar: 0 }, xp: 12 });
     expect(written.ok).toBe(true);
     const incoming = hydrateFromStorageEvent(SAVE_KEY, store.getItem(SAVE_KEY));
-    expect(incoming?.profile?.name).toBe("Лёва");
-    expect(incoming?.xp).toBe(12);
+    const incomingActive = incoming ? activeStudent(incoming) : null;
+    expect(incomingActive?.profile?.name).toBe("Лёва");
+    expect(incomingActive?.xp).toBe(12);
     expect(incoming?.saveRev).toBe(written.state.saveRev);
     expect(hydrateFromStorageEvent("other", store.getItem(SAVE_KEY))).toBeNull();
     expect(foreignSaveAction(true)).toBe("defer");
@@ -456,20 +466,45 @@ describe("two-tab saves", () => {
     const saved = saveState(loaded.state);
     expect(saved.ok).toBe(true);
     expect(saved.state.saveRev).toBe(1);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(9);
+    expect(activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!))).xp).toBe(9);
   });
 
   it("force-writes a reset over a newer disk rev", () => {
     saveState({ ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 50 });
     const reset = saveState(defaultState(), { force: true });
     expect(reset.ok).toBe(true);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).profile).toBeNull();
+    expect(activeStudent(parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!))).profile).toBeNull();
     expect(reset.state.saveRev).toBeGreaterThan(1);
   });
 
   it("writeAdoptedSave keeps the incoming saveRev", () => {
     writeAdoptedSave({ ...defaultState(), xp: 4, saveRev: 7 });
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).saveRev).toBe(7);
-    expect(JSON.parse(store.getItem(SAVE_KEY)!).xp).toBe(4);
+    const adopted = parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!));
+    expect(adopted.saveRev).toBe(7);
+    expect(activeStudent(adopted).xp).toBe(4);
+  });
+
+  it("persists two students under the same SAVE_KEY", () => {
+    const mira = wrapLegacyState({ ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 40, saveRev: 2 });
+    const two = addStudent(mira, { ...defaultState(), profile: { name: "Лёва", avatar: 1 }, xp: 8, saveRev: 1 });
+    const result = saveFamily(two);
+    expect(result.ok).toBe(true);
+    const disk = parsePersisted(JSON.parse(store.getItem(SAVE_KEY)!));
+    expect(disk.kind).toBe("family");
+    expect(namedStudents(disk).map((s) => s.state.profile?.name).sort()).toEqual(["Лёва", "Мира"]);
+    const loaded = loadState();
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(namedStudents(loaded.family)).toHaveLength(2);
+  });
+
+  it("imports a family export without dropping the second student", () => {
+    const mira = wrapLegacyState({ ...defaultState(), profile: { name: "Мира", avatar: 0 }, xp: 12, quests: {} });
+    const two = addStudent(mira, { ...defaultState(), profile: { name: "Лёва", avatar: 1 }, xp: 3, quests: {} });
+    const incoming = parseImportedSave(exportFamily(two));
+    expect(incoming).toBeTruthy();
+    expect(incoming && "kind" in incoming && incoming.kind === "family").toBe(true);
+    if (!incoming || !("kind" in incoming)) return;
+    expect(namedStudents(incoming).map((s) => s.state.profile?.name).sort()).toEqual(["Лёва", "Мира"]);
   });
 });

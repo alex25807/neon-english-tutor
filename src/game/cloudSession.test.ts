@@ -11,6 +11,7 @@ import {
   planCloudResult,
   saveCloudChoice,
 } from "./cloudSession";
+import { wrapLegacyState } from "./family";
 import { defaultState } from "./storage";
 
 function memoryStorage(init: Record<string, string> = {}) {
@@ -57,7 +58,7 @@ describe("parseYandexAccount", () => {
 });
 
 describe("planCloudResult", () => {
-  const adopted = { ...defaultState(), xp: 40, saveRev: 8 };
+  const adopted = wrapLegacyState({ ...defaultState(), xp: 40, saveRev: 8 });
   const result = { state: adopted, action: "adopt" as const, queued: false };
 
   it("applies a newer cloud save on the map and defers it during a quest", () => {
@@ -66,7 +67,7 @@ describe("planCloudResult", () => {
   });
 
   it("keeps local on push, equal, stale, or queue", () => {
-    const local = defaultState();
+    const local = wrapLegacyState(defaultState());
     expect(planCloudResult({ state: local, action: "push", queued: false }, false)).toEqual({ kind: "keep" });
     expect(planCloudResult({ state: local, action: "none", queued: false }, false)).toEqual({ kind: "keep" });
     expect(planCloudResult({ state: local, action: "stale", queued: false }, true)).toEqual({ kind: "keep" });

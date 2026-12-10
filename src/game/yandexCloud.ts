@@ -6,9 +6,9 @@ import {
   type CloudPushOpts,
   type CloudSnapshot,
 } from "./cloud";
+import { asFamily } from "./cloud";
 import { parseYandexAccount, type YandexAccount } from "./cloudSession";
-import { hydrateState } from "./storage";
-import type { GameState } from "./types";
+import { parsePersisted, type FamilySave } from "./family";
 
 export const DEFAULT_YANDEX_CLIENT_ID = "2a9bc431c1fd4912a8d060646b5b6f8c";
 export const DEFAULT_YANDEX_REDIRECT_URI = "https://alex25807.github.io/neon-english-tutor/";
@@ -376,7 +376,7 @@ export function createYandexImplicitLogin(opts: {
 
 function snapshotFromPayload(payload: { state?: unknown; saveRev?: unknown }): CloudSnapshot | null {
   if (!payload || typeof payload !== "object" || !payload.state || typeof payload.state !== "object") return null;
-  const state = hydrateState(payload.state as Partial<GameState>);
+  const state = parsePersisted(payload.state);
   const fromField = typeof payload.saveRev === "number" && Number.isFinite(payload.saveRev) ? payload.saveRev : 0;
   const saveRev = Math.max(0, Math.floor(fromField), Math.floor(state.saveRev ?? 0));
   return { state: { ...state, saveRev }, saveRev };
@@ -482,9 +482,9 @@ export function createYandexCloudProvider(opts: {
       if (!payload.state) throw new CloudNetworkError("yandex pull bad json");
       return snapshotFromPayload(payload as { state?: unknown; saveRev?: unknown });
     },
-    async push(state: GameState, saveRev: number, pushOpts?: CloudPushOpts) {
+    async push(state: FamilySave | import("./types").GameState, saveRev: number, pushOpts?: CloudPushOpts) {
       const res = await request("PUT", {
-        state,
+        state: asFamily(state),
         saveRev,
         force: Boolean(pushOpts?.force),
       });

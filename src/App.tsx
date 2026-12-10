@@ -5,6 +5,7 @@ import SaveQuotaBanner from "./components/SaveQuotaBanner";
 import TabRemoteBanner from "./components/TabRemoteBanner";
 import Hud from "./components/Hud";
 import Onboarding from "./components/Onboarding";
+import WhoPlays from "./components/WhoPlays";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
 import ProgressTab from "./components/ProgressTab";
 import ExtraMap from "./components/ExtraMap";
@@ -18,7 +19,21 @@ import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
 import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
-import { commitImportedSave, defaultState, exportState, foreignSaveAction, hydrateFromStorageEvent, loadState, parseImportedState, saveProgressSummary, saveState, todayStr, writeAdoptedSave, type LoadResult } from "./game/storage";
+import {
+  activeStudent,
+  addStudent,
+  deleteStudent,
+  isFamilySave,
+  mergeFamilies,
+  namedStudents,
+  putStudent,
+  renameStudent,
+  resetStudent,
+  switchStudent,
+  wrapLegacyState,
+  type FamilySave,
+} from "./game/family";
+import { commitImportedSave, defaultState, exportFamily, foreignSaveAction, hydrateFromStorageEvent, loadState, parseImportedSave, saveFamily, saveProgressSummary, todayStr, writeAdoptedSave, type LoadResult } from "./game/storage";
 import { useCloudSync } from "./game/useCloudSync";
 import type { ChatMsg, FinishPayload, GameState, Grade, QuestDef, Settings, Toast, Zone } from "./game/types";
 
@@ -43,39 +58,51 @@ function downloadText(filename: string, text: string) {
 export default function App() {
   const [boot] = useState<LoadResult>(() => loadState());
   const [corruptRaw, setCorruptRaw] = useState<string | null>(() => (boot.ok ? null : boot.raw));
-  const [state, setState] = useState<GameState>(() => (boot.ok ? boot.state : defaultState()));
+  const [family, setFamily] = useState<FamilySave>(() => (boot.ok ? boot.family : wrapLegacyState(defaultState())));
+  const state = activeStudent(family);
   const [tab, setTab] = useState<HubView>("map");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [active, setActive] = useState<{ zone: Zone; quest: QuestDef | null; bonusHearts: number } | null>(null);
   const [levelUpFx, setLevelUpFx] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
   const [leaveQuestConfirm, setLeaveQuestConfirm] = useState(false);
   const [saveBlocked, setSaveBlocked] = useState(false);
   const [importConfirm, setImportConfirm] = useState(false);
-  const [pendingImport, setPendingImport] = useState<GameState | null>(null);
+  const [pendingImport, setPendingImport] = useState<FamilySave | GameState | null>(null);
   const [remoteNotice, setRemoteNotice] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(() => namedStudents(boot.ok ? boot.family : wrapLegacyState(defaultState())).length > 1);
+  const [addingNew, setAddingNew] = useState(false);
   const toastId = useRef(0);
   const activeRef = useRef(active);
   const inProgressRef = useRef(false);
-  const lastWrittenRev = useRef(boot.ok ? boot.state.saveRev : 0);
+  const lastWrittenRev = useRef(boot.ok ? boot.family.saveRev : 0);
   const skipNextSave = useRef(false);
   const forceNextSave = useRef(false);
   const forceCloudRef = useRef(false);
-  const pendingRemoteRef = useRef<GameState | null>(null);
-  const stateRef = useRef(state);
+  const pendingRemoteRef = useRef<FamilySave | null>(null);
+  const familyRef = useRef(family);
   activeRef.current = active;
-  stateRef.current = state;
+  familyRef.current = family;
 
-  const takePendingRemote = (incoming: GameState) => {
+  const setState = (updater: GameState | ((s: GameState) => GameState)) => {
+    setFamily((f) => {
+      const prev = activeStudent(f);
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      return putStudent(f, f.activeId, next);
+    });
+  };
+
+  const takePendingRemote = (incoming: FamilySave) => {
     try {
       writeAdoptedSave(incoming);
       lastWrittenRev.current = incoming.saveRev;
       pendingRemoteRef.current = null;
       setRemoteNotice(false);
       skipNextSave.current = true;
-      setState(incoming);
+      setFamily(incoming);
       setSaveBlocked(false);
     } catch {
       setSaveBlocked(true);
@@ -83,7 +110,7 @@ export default function App() {
   };
 
   const { cloud, notifySaved, forcePushNow } = useCloudSync({
-    getLocal: () => stateRef.current,
+    getLocal: () => familyRef.current,
     inQuest: () => Boolean(activeRef.current),
     applyAdopt: (incoming) => {
       if (foreignSaveAction(Boolean(activeRef.current)) === "defer") {
@@ -97,7 +124,7 @@ export default function App() {
   });
   const pushToast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((ts) => [...ts.slice(-2), { ...t, id }]); window.setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 4000); };
 
-  const adoptForeign = (incoming: GameState) => {
+  const adoptForeign = (incoming: FamilySave) => {
     if (incoming.saveRev <= lastWrittenRev.current) return;
     lastWrittenRev.current = incoming.saveRev;
     if (foreignSaveAction(Boolean(activeRef.current)) === "defer") {
@@ -108,7 +135,7 @@ export default function App() {
     pendingRemoteRef.current = null;
     setRemoteNotice(false);
     skipNextSave.current = true;
-    setState(incoming);
+    setFamily(incoming);
   };
 
   useEffect(() => {
@@ -117,29 +144,30 @@ export default function App() {
       skipNextSave.current = false;
       return;
     }
-    const result = saveState(state, { force: forceNextSave.current, localRev: lastWrittenRev.current });
+    const result = saveFamily(family, { force: forceNextSave.current, localRev: lastWrittenRev.current });
     forceNextSave.current = false;
     if (result.ok) {
-      lastWrittenRev.current = result.state.saveRev;
+      lastWrittenRev.current = result.family.saveRev;
       setSaveBlocked(false);
       if (forceCloudRef.current) {
         forceCloudRef.current = false;
-        forcePushNow(result.state);
+        forcePushNow(result.family);
       } else {
-        notifySaved(result.state);
+        notifySaved(result.family);
       }
-      if (result.trimmed && result.state.chat.length < state.chat.length) {
-        setState(result.state);
+      if (result.trimmed) {
+        skipNextSave.current = true;
+        setFamily(result.family);
       }
       return;
     }
     if (result.reason === "stale") {
       const disk = loadState();
-      if (disk.ok) adoptForeign(disk.state);
+      if (disk.ok) adoptForeign(disk.family);
       return;
     }
     if (result.reason === "quota") setSaveBlocked(true);
-  }, [state, corruptRaw, notifySaved, forcePushNow]);
+  }, [family, corruptRaw, notifySaved, forcePushNow]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (corruptRaw !== null) return;
@@ -210,28 +238,34 @@ export default function App() {
   }, []);
 
   const handleOnboarding = (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => {
-    setState((s) => {
-      const drafted: GameState = {
-        ...s,
-        profile,
-        startLevel,
-        grade,
-        skin: skinForGrade(grade),
-        xp: Math.max(s.xp, xpToReachLevel(startLevel)),
-        streak: { count: 1, lastDay: todayStr() },
-      };
-      const unlocked = checkAchievements(drafted);
-      return unlocked.length ? { ...drafted, achievements: [...drafted.achievements, ...unlocked] } : drafted;
-    });
+    const base = addingNew ? defaultState() : state;
+    const drafted: GameState = {
+      ...base,
+      profile,
+      startLevel,
+      grade,
+      skin: skinForGrade(grade),
+      xp: Math.max(base.xp, xpToReachLevel(startLevel)),
+      streak: { count: 1, lastDay: todayStr() },
+    };
+    const unlocked = checkAchievements(drafted);
+    const next = unlocked.length ? { ...drafted, achievements: [...drafted.achievements, ...unlocked] } : drafted;
+    if (addingNew) {
+      setFamily((f) => addStudent(f, next));
+      setAddingNew(false);
+    } else {
+      setState(next);
+    }
+    setPickerOpen(false);
     pushToast({ title: "Добро пожаловать!", desc: profile.name + ", твой путь героя начинается!", tone: "cyan" });
   };
 
   const finishQuest = (p: FinishPayload) => {
-    const base = pendingRemoteRef.current ?? state;
+    const baseFamily = pendingRemoteRef.current ?? family;
     pendingRemoteRef.current = null;
     setRemoteNotice(false);
-    const { state: next, effects } = applyQuestFinish(base, p);
-    setState(next);
+    const { state: next, effects } = applyQuestFinish(activeStudent(baseFamily), p);
+    setFamily(putStudent(baseFamily, baseFamily.activeId, next));
     if (effects.leveledUpTo) {
       setLevelUpFx(true);
       window.setTimeout(() => setLevelUpFx(false), 3500);
@@ -248,13 +282,33 @@ export default function App() {
     setRemoteNotice(false);
     forceNextSave.current = true;
     forceCloudRef.current = true;
-    setState(defaultState());
+    setFamily((f) => resetStudent(f, f.activeId));
     setResetConfirm(false);
     setExitConfirm(false);
     writeHash("map", "replace");
     setTab("map");
     setActive(null);
   };
+  const doDelete = () => {
+    pendingRemoteRef.current = null;
+    setRemoteNotice(false);
+    forceNextSave.current = true;
+    forceCloudRef.current = true;
+    setFamily((f) => deleteStudent(f, f.activeId));
+    setDeleteConfirm(false);
+    setSettingsOpen(false);
+    setPickerOpen(true);
+    setAddingNew(false);
+    writeHash("map", "replace");
+    setTab("map");
+    setActive(null);
+  };
+  const openPicker = () => {
+    setSettingsOpen(false);
+    setAddingNew(false);
+    setPickerOpen(true);
+  };
+  const named = namedStudents(family);
   const dueCount = dueWords(state).length;
 
   const goTab = (t: HubView) => { stopSpeaking(); setTab(t); writeHash(t); };
@@ -294,7 +348,7 @@ export default function App() {
     inProgressRef.current = inProgress;
   };
   const downloadProgress = () => {
-    downloadText(`neon-english-${state.profile?.name ?? "hero"}.json`, exportState(state));
+    downloadText(`neon-english-${state.profile?.name ?? "family"}.json`, exportFamily(family));
   };
   const startOverFromCorrupt = () => {
     setCorruptRaw(null);
@@ -302,12 +356,14 @@ export default function App() {
     setRemoteNotice(false);
     forceNextSave.current = true;
     forceCloudRef.current = true;
-    setState(defaultState());
+    setFamily(wrapLegacyState(defaultState()));
+    setPickerOpen(false);
+    setAddingNew(false);
     writeHash("map", "replace");
     setTab("map");
   };
   const importProgress = (raw: string) => {
-    const next = parseImportedState(raw);
+    const next = parseImportedSave(raw);
     if (!next) {
       pushToast({ title: "Файл не подошёл", desc: "Нужен сохранённый JSON этой игры.", tone: "pink" });
       return false;
@@ -322,14 +378,22 @@ export default function App() {
     setPendingImport(null);
   };
   const confirmImport = () => {
-    const next = commitImportedSave(state, pendingImport, true);
-    if (next === state) {
+    if (!pendingImport) {
       cancelImport();
       return;
     }
     forceNextSave.current = true;
     forceCloudRef.current = true;
-    setState(next);
+    if (isFamilySave(pendingImport)) {
+      setFamily((f) => mergeFamilies(f, pendingImport));
+    } else {
+      const next = commitImportedSave(state, pendingImport, true);
+      if (next === state) {
+        cancelImport();
+        return;
+      }
+      setState(next);
+    }
     setImportConfirm(false);
     setPendingImport(null);
     pushToast({ title: "Прогресс загружен", tone: "lime" });
@@ -377,10 +441,44 @@ export default function App() {
   }
 
   const quotaBanner = saveBlocked
-    ? <SaveQuotaBanner onDownload={() => downloadText(`neon-english-${state.profile?.name ?? "hero"}.json`, exportState(state))} />
+    ? <SaveQuotaBanner onDownload={() => downloadText(`neon-english-${state.profile?.name ?? "family"}.json`, exportFamily(family))} />
     : null;
 
-  if (!state.profile) return (<><SpaceBg />{quotaBanner}<Onboarding onComplete={handleOnboarding} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} cloud={cloud} /></>);
+  if (pickerOpen && named.length > 0 && !addingNew) {
+    return (
+      <>
+        <SpaceBg />
+        {quotaBanner}
+        <WhoPlays
+          family={family}
+          onPick={(id) => {
+            setFamily((f) => switchStudent(f, id));
+            setPickerOpen(false);
+          }}
+          onNew={() => {
+            setAddingNew(true);
+            setPickerOpen(false);
+          }}
+        />
+      </>
+    );
+  }
+
+  if (!state.profile || addingNew) {
+    return (
+      <>
+        <SpaceBg />
+        {quotaBanner}
+        <Onboarding
+          onComplete={handleOnboarding}
+          state={addingNew ? defaultState() : state}
+          onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))}
+          cloud={cloud}
+          onBack={addingNew && named.length > 0 ? () => { setAddingNew(false); setPickerOpen(true); } : undefined}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-space relative">
@@ -391,7 +489,7 @@ export default function App() {
       <ToastHost toasts={toasts} />
       {!active ? (
         <>
-          <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} />
+          <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} onSwitchStudent={openPicker} />
           <main className="relative z-10">
             {tab === "map" && (state.skin === "efir"
               ? <EfirBoard state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />
@@ -408,23 +506,28 @@ export default function App() {
       ) : (
         <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onExitRequest={() => setLeaveQuestConfirm(true)} onProgress={setQuestInProgress} onToast={pushToast} />
       )}
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} cloud={cloud} />
-      <Modal open={resetConfirm} onClose={() => setResetConfirm(false)}>
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} cloud={cloud} onSwitchStudent={openPicker} onRename={(name) => setFamily((f) => renameStudent(f, f.activeId, name))} onDeleteStudent={() => { setSettingsOpen(false); setDeleteConfirm(true); }} />
+      <Modal open={resetConfirm} onClose={() => { setResetConfirm(false); setSettingsOpen(true); }}>
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
-        <p className="text-white/70 font-bold text-sm mt-2">Это действие нельзя отменить!</p>
-        <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => setResetConfirm(false)}>Оставить</NeonButton><NeonButton tone="pink" className="flex-1" onClick={doReset}>Сбросить</NeonButton></div>
+        <p className="text-white/70 font-bold text-sm mt-2">Сбросится только {state.profile?.name ?? "этот ученик"}. Другие профили останутся. Это действие нельзя отменить!</p>
+        <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => { setResetConfirm(false); setSettingsOpen(true); }}>Оставить</NeonButton><NeonButton tone="pink" className="flex-1" onClick={doReset}>Сбросить</NeonButton></div>
+      </Modal>
+      <Modal open={deleteConfirm} onClose={() => { setDeleteConfirm(false); setSettingsOpen(true); }}>
+        <h3 className="font-display text-lg text-hot uppercase">Удалить ученика?</h3>
+        <p className="text-white/70 font-bold text-sm mt-2">{state.profile?.name ?? "Этот профиль"} и весь его прогресс пропадут. Другие ученики останутся.</p>
+        <div className="flex gap-3 mt-6"><NeonButton tone="dark" className="flex-1" onClick={() => { setDeleteConfirm(false); setSettingsOpen(true); }}>Оставить</NeonButton><NeonButton tone="pink" className="flex-1" onClick={doDelete}>Удалить</NeonButton></div>
       </Modal>
       <Modal open={importConfirm} onClose={cancelImport}>
-        <h3 className="font-display text-lg text-hot uppercase">Заменить прогресс?</h3>
+        <h3 className="font-display text-lg text-hot uppercase">{pendingImport && isFamilySave(pendingImport) ? "Добавить учеников из файла?" : "Заменить прогресс?"}</h3>
         {pendingImport && (
           <div className="mt-3 space-y-2 text-sm font-bold text-white/80">
-            <p>Сейчас: {formatSaveLine(saveProgressSummary(state))}</p>
-            <p>В файле: {formatSaveLine(saveProgressSummary(pendingImport))}</p>
+            <p>Сейчас: {named.length > 0 ? named.map((s) => s.state.profile?.name).join(", ") : formatSaveLine(saveProgressSummary(state))}</p>
+            <p>В файле: {isFamilySave(pendingImport) ? (namedStudents(pendingImport).map((s) => s.state.profile?.name).join(", ") || formatSaveLine(saveProgressSummary(activeStudent(pendingImport)))) : formatSaveLine(saveProgressSummary(pendingImport))}</p>
           </div>
         )}
-        <p className="text-white/70 font-bold text-sm mt-3">Живой сейв в этом браузере пропадёт, если нет скачанной копии.</p>
+        <p className="text-white/70 font-bold text-sm mt-3">{pendingImport && isFamilySave(pendingImport) ? "Профили из файла добавятся к тем, что уже есть. Одноимённый ученик возьмёт более новый прогресс." : "Прогресс текущего ученика заменится. Другие профили в этом браузере останутся."}</p>
         <div className="flex flex-col gap-3 mt-6">
-          <NeonButton tone="pink" className="w-full" onClick={confirmImport}>Заменить</NeonButton>
+          <NeonButton tone="pink" className="w-full" onClick={confirmImport}>{pendingImport && isFamilySave(pendingImport) ? "Добавить" : "Заменить"}</NeonButton>
           <NeonButton tone="dark" className="w-full" onClick={cancelImport}>Оставить</NeonButton>
         </div>
       </Modal>

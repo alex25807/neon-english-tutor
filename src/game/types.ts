@@ -213,6 +213,8 @@ export interface GameState {
   skin: Skin;
   canDo: Record<string, number>;
   createdAt: number;
+  /** Bumped when this student is reset so an old copy on another device cannot revive stars. */
+  resetGen: number;
   /** Monotonic write counter for multi-tab saves. Missing on old files → 0. */
   saveRev: number;
   /** Wall clock of the last successful write. Missing on old files → 0. */

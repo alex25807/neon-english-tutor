@@ -11,7 +11,7 @@ import {
   type CloudChoice,
   type CloudSettingsProps,
 } from "./cloudSession";
-import type { GameState } from "./types";
+import type { FamilySave } from "./family";
 import {
   createWebTokenStore,
   isYandexCloudConfigured,
@@ -21,20 +21,20 @@ import {
 } from "./yandexCloud";
 
 export function useCloudSync(opts: {
-  getLocal: () => GameState;
+  getLocal: () => FamilySave;
   inQuest: () => boolean;
-  applyAdopt: (incoming: GameState) => void;
+  applyAdopt: (incoming: FamilySave) => void;
   corrupt: boolean;
 }): {
   cloud: CloudSettingsProps;
-  notifySaved: (state: GameState) => void;
-  forcePushNow: (state: GameState) => void;
+  notifySaved: (state: FamilySave) => void;
+  forcePushNow: (state: FamilySave) => void;
 } {
   const yandexAvailable = isYandexCloudConfigured();
   const yandexRef = useRef<YandexCloudProvider | null>(null);
   const syncRef = useRef<CloudSync>(createCloudSync(null));
   const debounceRef = useRef(createDebouncedRunner(CLOUD_PUSH_DEBOUNCE_MS));
-  const latestSavedRef = useRef<GameState | null>(null);
+  const latestSavedRef = useRef<FamilySave | null>(null);
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
@@ -50,7 +50,7 @@ export function useCloudSync(opts: {
     if (name) setAccountName(name);
   };
 
-  const handleResult = useCallback((result: { state: GameState; action: "none" | "adopt" | "push" | "queued" | "stale"; queued: boolean }) => {
+  const handleResult = useCallback((result: { state: FamilySave; action: "none" | "adopt" | "push" | "queued" | "stale"; queued: boolean }) => {
     setError("");
     setStatus(cloudStatusRu(result));
     refreshAccount();
@@ -146,7 +146,7 @@ export function useCloudSync(opts: {
     setStatus("Вышли из Яндекса. Прогресс в этом браузере на месте.");
   }, []);
 
-  const notifySaved = useCallback((state: GameState) => {
+  const notifySaved = useCallback((state: FamilySave) => {
     if (optsRef.current.corrupt) return;
     if (choice !== "yandex" || !yandexRef.current?.isSignedIn()) return;
     latestSavedRef.current = state;
@@ -159,7 +159,7 @@ export function useCloudSync(opts: {
     });
   }, [choice, handleResult]);
 
-  const forcePushNow = useCallback((state: GameState) => {
+  const forcePushNow = useCallback((state: FamilySave) => {
     if (choice !== "yandex" || !yandexRef.current?.isSignedIn()) return;
     debounceRef.current.cancel();
     void syncRef.current.forcePush(state).then(handleResult).catch((err) => {

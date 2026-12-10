@@ -37,7 +37,7 @@ function CloudSaveSection({ cloud }: { cloud: CloudSettingsProps }) {
     <div className="border-t-2 border-edge pt-4 space-y-3">
       <span className="block font-extrabold text-sm text-white">Облачное сохранение</span>
       <p className="text-[11px] font-bold text-white/55 leading-relaxed">
-        По умолчанию прогресс только в этом браузере. Яндекс — копия на аккаунт. Без входа играть можно как раньше.
+        По умолчанию прогресс только в этом браузере. Яндекс — копия всех учеников на аккаунт родителя. Без входа играть можно как раньше.
       </p>
       <div className="grid grid-cols-2 gap-2">
         {choiceBtn("off", "Выключено", false)}
@@ -67,7 +67,7 @@ function CloudSaveSection({ cloud }: { cloud: CloudSettingsProps }) {
   );
 }
 
-export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true, cloud }: {
+export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true, cloud, onSwitchStudent, onRename, onDeleteStudent }: {
   open: boolean;
   onClose: () => void;
   state: GameState;
@@ -79,11 +79,16 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
   onCredits?: () => void;
   showReset?: boolean;
   cloud?: CloudSettingsProps;
+  onSwitchStudent?: () => void;
+  onRename?: (name: string) => void;
+  onDeleteStudent?: () => void;
 }) {
   const s = state.settings;
   const fileRef = useRef<HTMLInputElement>(null);
   const [importMsg, setImportMsg] = useState<"ok" | "bad" | null>(null);
+  const [rename, setRename] = useState(state.profile?.name ?? "");
   useEffect(() => { if (!open) setImportMsg(null); }, [open]);
+  useEffect(() => { if (open) setRename(state.profile?.name ?? ""); }, [open, state.profile?.name]);
   return (
     <Modal open={open} onClose={onClose}>
       <div className="flex items-center gap-3">
@@ -99,7 +104,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
                 <button key={g} onClick={() => onGrade(g)} className={`btn-arcade px-3 py-2 rounded-xl border-2 font-extrabold text-xs ${state.grade === g ? "bg-neon text-[#04252b] border-[#8ffbff]" : "bg-panel text-white/70 border-edge hover:border-neon/50"}`}>{g}</button>
               ))}
             </div>
-            <p className="text-[10px] font-bold text-white/40 mt-1.5">{skinForGrade(state.grade) === "efir" ? "Скин Эфир с 7 класса. Прогресс общий." : "Квест Вольта до 6 класса. Прогресс общий."}</p>
+            <p className="text-[10px] font-bold text-white/40 mt-1.5">{skinForGrade(state.grade) === "efir" ? "Скин Эфир с 7 класса — у этого ученика." : "Квест Вольта до 6 класса — у этого ученика."}</p>
           </div>
         )}
         <Toggle on={s.voiceOn} onClick={() => onPatch({ voiceOn: !s.voiceOn })} label="Озвучивать английские слова" desc="Слова, ответы боссов и подсказки звучат голосом" />
@@ -135,8 +140,24 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
         </div>
 
         {cloud && <CloudSaveSection cloud={cloud} />}
+        {(onSwitchStudent || onRename || onDeleteStudent) && (
+          <div className="border-t-2 border-edge pt-4 space-y-3">
+            <span className="block font-extrabold text-sm text-white">Ученик</span>
+            {onSwitchStudent && <NeonButton tone="cyan" className="w-full" onClick={() => { onClose(); onSwitchStudent(); }}>Сменить ученика</NeonButton>}
+            {onRename && state.profile && (
+              <div>
+                <label className="block text-[11px] font-bold text-white/50 mb-1">Имя</label>
+                <div className="flex gap-2">
+                  <input value={rename} onChange={(e) => setRename(e.target.value)} maxLength={16} className="flex-1 bg-panel border-2 border-edge rounded-xl px-3 py-2 font-extrabold text-white outline-none focus:border-neon" />
+                  <NeonButton tone="dark" onClick={() => onRename(rename)}>Ок</NeonButton>
+                </div>
+              </div>
+            )}
+            {onDeleteStudent && <NeonButton tone="dark" className="w-full" onClick={onDeleteStudent}>Удалить этого ученика</NeonButton>}
+          </div>
+        )}
         <div className="rounded-xl border-2 border-edge bg-panel px-4 py-3 text-[11px] font-bold text-white/55 leading-relaxed">
-          Весь прогресс — опыт, слова, серия дней, достижения и чат — сохраняется автоматически в этом браузере. Скачай копию или включи Яндекс выше, если хочешь открыть игру на другом устройстве.
+          Прогресс каждого ученика — опыт, слова, серия, достижения и чат — хранится в этом браузере. Яндекс копирует всех учеников на аккаунт родителя.
         </div>
         {(onExport || onImport) && (
           <div className="flex gap-2">
@@ -164,7 +185,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
         )}
         {showReset && (
           <div className="border-t-2 border-edge pt-4">
-            <NeonButton tone="dark" className="w-full" onClick={onReset}>Сбросить весь прогресс</NeonButton>
+            <NeonButton tone="dark" className="w-full" onClick={onReset}>Сбросить прогресс этого ученика</NeonButton>
           </div>
         )}
       </div>
