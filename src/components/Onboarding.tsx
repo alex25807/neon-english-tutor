@@ -9,7 +9,7 @@ import SettingsModal, { type CloudSettingsProps } from "./SettingsModal";
 
 const AVATARS = [{ name: "Робо-Макс" }, { name: "Лис Тесла" }, { name: "Дракон Вольт" }, { name: "Космо-Дэн" }, { name: "Спайдер" }];
 
-export default function Onboarding({ onComplete, state, onPatch, cloud, onBack }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void; cloud?: CloudSettingsProps; onBack?: () => void }) {
+export default function Onboarding({ onComplete, state, onPatch, cloud, onBack, onFeedback }: { onComplete: (profile: { name: string; avatar: number }, startLevel: number, grade: Grade) => void; state: GameState; onPatch: (p: Partial<Settings>) => void; cloud?: CloudSettingsProps; onBack?: () => void; onFeedback?: () => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(0);
@@ -89,7 +89,7 @@ export default function Onboarding({ onComplete, state, onPatch, cloud, onBack }
           </div>
         )}
       </div>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={onPatch} onReset={() => {}} showReset={false} cloud={cloud} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={onPatch} onReset={() => {}} showReset={false} cloud={cloud} onFeedback={onFeedback} />
     </div>
   );
 }

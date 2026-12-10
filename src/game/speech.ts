@@ -114,6 +114,10 @@ function likelyIOS(): boolean {
   return ttsCancelPauseMs(env.ua, env.platform, env.maxTouchPoints) > 0;
 }
 
+export function hasEnglishVoice(): boolean {
+  return pickVoiceFrom(liveVoices(), "en") !== null;
+}
+
 export function pickVoiceFrom(
   list: VoiceInfo[],
   lang: string,

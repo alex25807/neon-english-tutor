@@ -4,6 +4,7 @@ import CorruptSaveScreen from "./components/CorruptSaveScreen";
 import SaveQuotaBanner from "./components/SaveQuotaBanner";
 import TabRemoteBanner from "./components/TabRemoteBanner";
 import Hud from "./components/Hud";
+import FeedbackModal from "./components/FeedbackModal";
 import Onboarding from "./components/Onboarding";
 import WhoPlays from "./components/WhoPlays";
 import PhotoCreditsPage from "./components/PhotoCreditsPage";
@@ -18,7 +19,8 @@ import { skinForGrade } from "./curriculum";
 import { ACHIEVEMENTS, ZONES } from "./game/content";
 import { applyQuestFinish, buyExtraHeart, canClaimDailyChest, checkAchievements, claimDailyChest, DAILY_CHEST_COINS, dueWords, EXTRA_HEART_COST, isProjectOpen, planetWriteQuest, projectUnlockHint, xpToReachLevel } from "./game/engine";
 import { decideHashChange, parseHash, restorePlayHash, writeHash, type HubView } from "./game/hash";
-import { noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
+import { appBuildId, describePlayScreen, type FeedbackTech } from "./game/feedback";
+import { hasEnglishVoice, noEnglishVoiceHelp, setSpeechSkipHandler, stopSpeaking, unlockTtsFromGesture } from "./game/speech";
 import {
   activeStudent,
   addStudent,
@@ -75,6 +77,17 @@ export default function App() {
   const [remoteNotice, setRemoteNotice] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(() => namedStudents(boot.ok ? boot.family : wrapLegacyState(defaultState())).length > 1);
   const [addingNew, setAddingNew] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackTech, setFeedbackTech] = useState<FeedbackTech>({
+    build: "dev",
+    screen: "карта",
+    lesson: "—",
+    grade: "4",
+    userAgent: "",
+    screenSize: "",
+    hasEnVoice: false,
+    cloudOn: false,
+  });
   const toastId = useRef(0);
   const activeRef = useRef(active);
   const inProgressRef = useRef(false);
@@ -308,6 +321,29 @@ export default function App() {
     setAddingNew(false);
     setPickerOpen(true);
   };
+  const openFeedback = () => {
+    const place = describePlayScreen({
+      picker: pickerOpen && namedStudents(family).length > 0 && !addingNew,
+      onboarding: !state.profile || addingNew,
+      inQuest: Boolean(active),
+      tab,
+      questId: active?.quest?.id,
+      zoneId: active?.zone.id,
+    });
+    setFeedbackTech({
+      build: appBuildId(),
+      screen: place.screen,
+      lesson: place.lesson,
+      grade: String(state.grade),
+      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+      screenSize: typeof window !== "undefined" ? `${window.innerWidth}x${window.innerHeight}` : "",
+      hasEnVoice: hasEnglishVoice(),
+      cloudOn: cloud.choice === "yandex",
+    });
+    setSettingsOpen(false);
+    setFeedbackOpen(true);
+  };
+  const feedbackModal = <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} tech={feedbackTech} />;
   const named = namedStudents(family);
   const dueCount = dueWords(state).length;
 
@@ -460,6 +496,7 @@ export default function App() {
             setPickerOpen(false);
           }}
         />
+        {feedbackModal}
       </>
     );
   }
@@ -475,7 +512,9 @@ export default function App() {
           onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))}
           cloud={cloud}
           onBack={addingNew && named.length > 0 ? () => { setAddingNew(false); setPickerOpen(true); } : undefined}
+          onFeedback={openFeedback}
         />
+        {feedbackModal}
       </>
     );
   }
@@ -489,7 +528,7 @@ export default function App() {
       <ToastHost toasts={toasts} />
       {!active ? (
         <>
-          <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} onSwitchStudent={openPicker} />
+          <Hud state={state} tab={tab} onTab={goTab} onSettings={() => setSettingsOpen(true)} onExit={() => setExitConfirm(true)} dueCount={dueCount} onSwitchStudent={openPicker} onFeedback={openFeedback} />
           <main className="relative z-10">
             {tab === "map" && (state.skin === "efir"
               ? <EfirBoard state={state} chestReady={chestReady} onClaimChest={claimChest} onStart={(zone: Zone, quest: QuestDef) => startQuest(zone, quest)} />
@@ -499,14 +538,16 @@ export default function App() {
             {tab === "progress" && <ProgressTab state={state} chestReady={chestReady} onClaimChest={claimChest} onBuyHeart={buyHeart} />}
             {tab === "credits" && <PhotoCreditsPage />}
           </main>
-          <footer className="relative z-10 px-4 pb-6 max-w-5xl mx-auto w-full">
+          <footer className="relative z-10 px-4 pb-6 max-w-5xl mx-auto w-full flex items-center gap-4">
             <button type="button" onClick={() => goTab("credits")} className={`text-xs font-bold underline decoration-white/20 transition-colors ${tab === "credits" ? "text-neon" : "text-white/55 hover:text-neon"}`}>Авторы фото</button>
+            <button type="button" onClick={openFeedback} className="text-xs font-bold text-white/40 hover:text-neon underline decoration-white/20 transition-colors">Отзыв</button>
           </footer>
         </>
       ) : (
         <QuestPlayer zone={active.zone} quest={active.quest} state={state} bonusHearts={active.bonusHearts} onFinish={finishQuest} onExit={leaveQuest} onExitRequest={() => setLeaveQuestConfirm(true)} onProgress={setQuestInProgress} onToast={pushToast} />
       )}
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} cloud={cloud} onSwitchStudent={openPicker} onRename={(name) => setFamily((f) => renameStudent(f, f.activeId, name))} onDeleteStudent={() => { setSettingsOpen(false); setDeleteConfirm(true); }} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} onPatch={(p: Partial<Settings>) => setState((s: GameState) => ({ ...s, settings: { ...s.settings, ...p } }))} onGrade={(grade: Grade) => setState((s: GameState) => ({ ...s, grade, skin: skinForGrade(grade) }))} onReset={() => { setSettingsOpen(false); setResetConfirm(true); }} onExport={downloadProgress} onImport={importProgress} onCredits={() => { setSettingsOpen(false); goTab("credits"); }} cloud={cloud} onSwitchStudent={openPicker} onRename={(name) => setFamily((f) => renameStudent(f, f.activeId, name))} onDeleteStudent={() => { setSettingsOpen(false); setDeleteConfirm(true); }} onFeedback={openFeedback} />
+      {feedbackModal}
       <Modal open={resetConfirm} onClose={() => { setResetConfirm(false); setSettingsOpen(true); }}>
         <h3 className="font-display text-lg text-hot uppercase">Сбросить прогресс?</h3>
         <p className="text-white/70 font-bold text-sm mt-2">Сбросится только {state.profile?.name ?? "этот ученик"}. Другие профили останутся. Это действие нельзя отменить!</p>
