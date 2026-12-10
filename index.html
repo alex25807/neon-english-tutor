@@ -29,19 +29,42 @@
         var expires = Number(params.get("expires_in") || "31536000");
         if (!isFinite(expires) || expires <= 0) expires = 31536000;
         var message = { type: "neon-english-yandex-oauth", accessToken: token, expiresIn: expires };
+        var record = JSON.stringify({ accessToken: token, expiresAt: Date.now() + expires * 1000 });
+        var handshake = JSON.stringify({ type: message.type, accessToken: token, expiresIn: expires, at: Date.now() });
+        var hadOpener = false;
+        try { hadOpener = Boolean(window.opener && !window.opener.closed); } catch (e) { hadOpener = Boolean(window.opener); }
         try {
-          if (window.opener) window.opener.postMessage(message, location.origin);
+          if (hadOpener) window.opener.postMessage(message, location.origin);
         } catch (e) {}
         try {
-          sessionStorage.setItem("neon-english-tutor-yandex-token", JSON.stringify({
-            accessToken: token,
-            expiresAt: Date.now() + expires * 1000
-          }));
+          localStorage.setItem("neon-english-tutor-yandex-token", record);
+          localStorage.setItem("neon-english-tutor-yandex-oauth-event", handshake);
+        } catch (e) {}
+        try {
+          sessionStorage.setItem("neon-english-tutor-yandex-token", record);
+        } catch (e) {}
+        try {
+          var ch = new BroadcastChannel("neon-english-yandex-oauth");
+          ch.postMessage(message);
+          ch.close();
         } catch (e) {}
         history.replaceState(null, "", location.pathname + location.search + "#/map");
-        if (window.opener) {
+        function tryClose() {
           try { window.close(); } catch (e) {}
         }
+        tryClose();
+        if (!hadOpener) return;
+        setTimeout(tryClose, 50);
+        setTimeout(function () {
+          tryClose();
+          if (document.getElementById("oauth-close-hint")) return;
+          var el = document.createElement("div");
+          el.id = "oauth-close-hint";
+          el.setAttribute("role", "status");
+          el.style.cssText = "position:fixed;z-index:9999;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:16px;background:#1a1240;border:2px solid #00e5ff;color:#fff;font-family:Nunito,sans-serif;font-weight:800;text-align:center;box-shadow:0 0 24px rgba(0,229,255,0.35)";
+          el.textContent = "Вход выполнен. Это окно можно закрыть — игра уже открыта во вкладке, откуда вы нажимали «Войти».";
+          document.body.appendChild(el);
+        }, 400);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

@@ -4,15 +4,19 @@ import { defaultState } from "./storage";
 import type { GameState } from "./types";
 import {
   DEFAULT_YANDEX_CLIENT_ID,
+  YANDEX_OAUTH_EVENT_KEY,
   YANDEX_OAUTH_HEADER,
   YANDEX_OAUTH_MESSAGE,
+  YANDEX_TOKEN_KEY,
   captureYandexOAuthRedirect,
   createMemoryTokenStore,
   createYandexCloudProvider,
   createYandexImplicitLogin,
   isYandexCloudConfigured,
   parseYandexOAuthHash,
+  persistYandexOAuthHandshake,
   readYandexCloudConfig,
+  readYandexOAuthHandshake,
   tryCreateYandexCloudProvider,
   yandexAuthorizeUrl,
 } from "./yandexCloud";
@@ -54,7 +58,22 @@ describe("yandex config", () => {
   });
 });
 
+function memoryBag(init: Record<string, string> = {}) {
+  const data: Record<string, string> = { ...init };
+  return {
+    data,
+    getItem: (key: string) => (Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null),
+    setItem: (key: string, value: string) => {
+      data[key] = String(value);
+    },
+  };
+}
+
 describe("Yandex OAuth implicit login", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("parses the token from the redirect hash", () => {
     expect(parseYandexOAuthHash("#/map")).toBeNull();
     expect(parseYandexOAuthHash("#access_token=tok&expires_in=3600")).toEqual({
@@ -63,8 +82,10 @@ describe("Yandex OAuth implicit login", () => {
     });
   });
 
-  it("posts the token to the opener and strips it from the URL", () => {
+  it("posts the token to the opener, writes localStorage, and closes even after a retry", () => {
     const opener = { postMessage: vi.fn(), closed: false };
+    const local = memoryBag();
+    const later: Array<() => void> = [];
     const win = {
       location: {
         hash: "#access_token=abc&token_type=bearer&expires_in=10",
@@ -74,8 +95,13 @@ describe("Yandex OAuth implicit login", () => {
       },
       history: { replaceState: vi.fn() },
       opener,
+      localStorage: local,
       sessionStorage: { setItem: vi.fn() },
       close: vi.fn(),
+      setTimeout: (fn: () => void) => {
+        later.push(fn);
+        return 1;
+      },
     };
     expect(captureYandexOAuthRedirect(win, () => 1_000)).toBe(true);
     expect(opener.postMessage).toHaveBeenCalledWith(
@@ -83,7 +109,36 @@ describe("Yandex OAuth implicit login", () => {
       "https://alex25807.github.io",
     );
     expect(win.history.replaceState).toHaveBeenCalledWith(null, "", "/neon-english-tutor/#/map");
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(readYandexOAuthHandshake(local.data[YANDEX_OAUTH_EVENT_KEY])?.accessToken).toBe("abc");
+    expect(JSON.parse(local.data[YANDEX_TOKEN_KEY]).accessToken).toBe("abc");
+    later.forEach((fn) => fn());
+    expect(win.close.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("still hands the token over and tries to close when opener is gone", () => {
+    const local = memoryBag();
+    const win = {
+      location: {
+        hash: "#access_token=lost-opener&expires_in=5",
+        origin: "https://alex25807.github.io",
+        pathname: "/neon-english-tutor/",
+        search: "",
+      },
+      history: { replaceState: vi.fn() },
+      opener: null,
+      localStorage: local,
+      sessionStorage: { setItem: vi.fn() },
+      close: vi.fn(),
+    };
+    expect(captureYandexOAuthRedirect(win, () => 2_000)).toBe(true);
     expect(win.close).toHaveBeenCalled();
+    expect(win.history.replaceState).toHaveBeenCalledWith(null, "", "/neon-english-tutor/#/map");
+    expect(readYandexOAuthHandshake(local.data[YANDEX_OAUTH_EVENT_KEY])).toEqual({
+      type: YANDEX_OAUTH_MESSAGE,
+      accessToken: "lost-opener",
+      expiresIn: 5,
+    });
   });
 
   it("opens the authorize URL and resolves with the posted token", async () => {
@@ -101,6 +156,11 @@ describe("Yandex OAuth implicit login", () => {
         listener = fn;
       },
       removeListener: vi.fn(),
+      addStorageListener: vi.fn(),
+      removeStorageListener: vi.fn(),
+      storage: memoryBag(),
+      createChannel: () => null,
+      pollMs: 60_000,
     });
     const pending = login();
     listener?.({
@@ -108,6 +168,125 @@ describe("Yandex OAuth implicit login", () => {
       data: { type: YANDEX_OAUTH_MESSAGE, accessToken: "from-popup" },
     } as MessageEvent);
     await expect(pending).resolves.toBe("from-popup");
+  });
+
+  it("ignores a postMessage from another origin", async () => {
+    vi.useFakeTimers();
+    let listener: ((event: MessageEvent) => void) | undefined;
+    const login = createYandexImplicitLogin({
+      clientId: "cid",
+      redirectUri: "https://alex25807.github.io/neon-english-tutor/",
+      origin: "https://alex25807.github.io",
+      openWindow: vi.fn(() => ({ closed: false })),
+      addListener: (_type, fn) => {
+        listener = fn;
+      },
+      removeListener: vi.fn(),
+      addStorageListener: vi.fn(),
+      removeStorageListener: vi.fn(),
+      storage: memoryBag(),
+      createChannel: () => null,
+      timeoutMs: 20,
+      pollMs: 60_000,
+    });
+    const pending = login();
+    listener?.({
+      origin: "https://evil.example",
+      data: { type: YANDEX_OAUTH_MESSAGE, accessToken: "stolen" },
+    } as MessageEvent);
+    const rejected = expect(pending).rejects.toThrow(/timeout/);
+    await vi.advanceTimersByTimeAsync(20);
+    await rejected;
+  });
+
+  it("resolves from a storage handshake when opener is lost", async () => {
+    let onStorage: ((event: { key: string | null; newValue: string | null }) => void) | undefined;
+    const login = createYandexImplicitLogin({
+      clientId: "cid",
+      redirectUri: "https://alex25807.github.io/neon-english-tutor/",
+      openWindow: vi.fn(() => ({ closed: false })),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addStorageListener: (fn) => {
+        onStorage = fn;
+      },
+      removeStorageListener: vi.fn(),
+      storage: memoryBag(),
+      createChannel: () => null,
+      pollMs: 60_000,
+    });
+    const pending = login();
+    const payload = { type: YANDEX_OAUTH_MESSAGE, accessToken: "via-storage", expiresIn: 9 };
+    onStorage?.({ key: YANDEX_OAUTH_EVENT_KEY, newValue: JSON.stringify(payload) });
+    await expect(pending).resolves.toBe("via-storage");
+  });
+
+  it("picks up a handshake written while the popup is still open", async () => {
+    vi.useFakeTimers();
+    const store = memoryBag();
+    const login = createYandexImplicitLogin({
+      clientId: "cid",
+      redirectUri: "https://alex25807.github.io/neon-english-tutor/",
+      openWindow: vi.fn(() => ({ closed: false })),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addStorageListener: vi.fn(),
+      removeStorageListener: vi.fn(),
+      storage: store,
+      createChannel: () => null,
+      pollMs: 50,
+    });
+    const pending = login();
+    const resolved = expect(pending).resolves.toBe("polled");
+    persistYandexOAuthHandshake(store, {
+      type: YANDEX_OAUTH_MESSAGE,
+      accessToken: "polled",
+      expiresIn: 3,
+    }, () => 5_000);
+    await vi.advanceTimersByTimeAsync(50);
+    await resolved;
+  });
+
+  it("falls back to the same tab when the popup is blocked", () => {
+    const assignLocation = vi.fn();
+    const login = createYandexImplicitLogin({
+      clientId: "cid",
+      redirectUri: "https://alex25807.github.io/neon-english-tutor/",
+      openWindow: () => null,
+      assignLocation,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addStorageListener: vi.fn(),
+      removeStorageListener: vi.fn(),
+      createChannel: () => null,
+    });
+    const pending = login();
+    expect(assignLocation).toHaveBeenCalledWith(
+      yandexAuthorizeUrl("cid", "https://alex25807.github.io/neon-english-tutor/"),
+    );
+    void pending;
+  });
+
+  it("treats a closed popup without a new handshake as cancelled", async () => {
+    vi.useFakeTimers();
+    const popup = { closed: false };
+    const login = createYandexImplicitLogin({
+      clientId: "cid",
+      redirectUri: "https://alex25807.github.io/neon-english-tutor/",
+      openWindow: () => popup,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addStorageListener: vi.fn(),
+      removeStorageListener: vi.fn(),
+      storage: memoryBag(),
+      createChannel: () => null,
+      pollMs: 50,
+    });
+    const pending = login();
+    const rejected = expect(pending).rejects.toThrow(/cancelled/);
+    popup.closed = true;
+    await vi.advanceTimersByTimeAsync(50);
+    await rejected;
   });
 });
 

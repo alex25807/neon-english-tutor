@@ -41,6 +41,7 @@ describe("cloud copy in Russian", () => {
     expect(cloudErrorRu(new CloudNetworkError("yandex function unreachable"))).toMatch(/этом браузере/);
     expect(cloudErrorRu(new CloudStaleError())).toMatch(/не стёрли|не трогали/);
     expect(cloudErrorRu(new CloudNetworkError("popup blocked"))).toMatch(/всплывающ/);
+    expect(cloudErrorRu(new CloudNetworkError("yandex oauth cancelled"))).toMatch(/ещё раз/);
     expect(cloudErrorRu(new CloudNetworkError("yandex unauthorized"))).toMatch(/Войти/);
     expect(cloudStatusRu({ action: "queued", queued: true }, 0)).toMatch(/Нет сети/);
     expect(cloudStatusRu({ action: "adopt", queued: false })).toMatch(/облака/);
