@@ -24,6 +24,7 @@ export const IconMap = (p: P) => (<S {...p}><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-
 export const IconRefresh = (p: P) => (<S {...p}><path d="M20 11A8 8 0 1 0 18.4 16" /><path d="M20 4v7h-7" /></S>);
 export const IconArrowRight = (p: P) => (<S {...p}><path d="M4 12h15M13 5.5 19.5 12 13 18.5" strokeWidth={2.6} /></S>);
 export const IconSend = (p: P) => (<S {...p} fill><path d="M3 11.5 21 3l-6.5 18-3.2-7.3L3 11.5z" /></S>);
+export const IconMail = (p: P) => (<S {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></S>);
 export const IconSparkle = (p: P) => (<S {...p} fill><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2z" /></S>);
 export const IconPortal = (p: P) => (<S {...p}><ellipse cx="12" cy="12" rx="9" ry="9" /><ellipse cx="12" cy="12" rx="5.5" ry="9" transform="rotate(35 12 12)" /><ellipse cx="12" cy="12" rx="5.5" ry="9" transform="rotate(-35 12 12)" /></S>);
 export const IconChest = (p: P) => (<S {...p} vb="0 0 24 24"><path d="M3 9.5h18v10.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5z" fill="currentColor" stroke="none" opacity="0.9" /><path d="M3 9.5 5 4h14l2 5.5" /><path d="M12 4v18" /><rect x="10" y="11" width="4" height="4" rx="1" fill="#ffd60a" stroke="none" /></S>);

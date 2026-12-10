@@ -67,7 +67,7 @@ function CloudSaveSection({ cloud }: { cloud: CloudSettingsProps }) {
   );
 }
 
-export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true, cloud, onSwitchStudent, onRename, onDeleteStudent }: {
+export default function SettingsModal({ open, onClose, state, onPatch, onGrade, onReset, onExport, onImport, onCredits, showReset = true, cloud, onSwitchStudent, onRename, onDeleteStudent, onFeedback }: {
   open: boolean;
   onClose: () => void;
   state: GameState;
@@ -82,6 +82,7 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
   onSwitchStudent?: () => void;
   onRename?: (name: string) => void;
   onDeleteStudent?: () => void;
+  onFeedback?: () => void;
 }) {
   const s = state.settings;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -178,6 +179,11 @@ export default function SettingsModal({ open, onClose, state, onPatch, onGrade, 
         )}
         {importMsg === "ok" && <p className="text-limey font-bold text-xs">Прогресс загружен!</p>}
         {importMsg === "bad" && <p className="text-hot font-bold text-xs">Файл не подошёл. Нужен сохранённый JSON этой игры.</p>}
+        {onFeedback && (
+          <NeonButton tone="violet" className="w-full" onClick={() => { onClose(); onFeedback(); }}>
+            Сообщить о проблеме / Оставить отзыв
+          </NeonButton>
+        )}
         {onCredits && (
           <button type="button" onClick={onCredits} className="w-full text-left text-xs font-bold text-white/60 hover:text-neon underline decoration-white/20 transition-colors">
             Авторы фото

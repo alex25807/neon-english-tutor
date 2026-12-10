@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import type { HubView } from "../game/hash";
 import type { GameState } from "../game/types";
 import { levelInfo } from "../game/engine";
-import { IconBolt, IconChat, IconFlame, IconGear, IconHeart, IconMap, IconTrophy, IconX, PlayerAvatar } from "./icons";
+import { IconBolt, IconChat, IconFlame, IconGear, IconHeart, IconMail, IconMap, IconTrophy, IconX, PlayerAvatar } from "./icons";
 
 export type Tab = "map" | "chat" | "progress";
 
-export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount, onSwitchStudent }: { state: GameState; tab: HubView; onTab: (t: Tab) => void; onSettings: () => void; onExit: () => void; dueCount: number; onSwitchStudent?: () => void }) {
+export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount, onSwitchStudent, onFeedback }: { state: GameState; tab: HubView; onTab: (t: Tab) => void; onSettings: () => void; onExit: () => void; dueCount: number; onSwitchStudent?: () => void; onFeedback?: () => void }) {
   const li = levelInfo(state.xp);
   const tabs: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: "map", label: state.skin === "efir" ? "Эфир" : "Карта", icon: <IconMap className="w-4 h-4" />, badge: dueCount },
@@ -29,6 +29,11 @@ export default function Hud({ state, tab, onTab, onSettings, onExit, dueCount, o
           <div className="w-24"><div className="text-[9px] font-display uppercase tracking-widest text-white/50 leading-none">Уровень</div><div className="h-2 mt-1 rounded-full bg-[#0d0730] border border-edge overflow-hidden"><div className="h-full bg-neon shadow-[0_0_8px_rgba(0,229,255,0.9)] transition-all duration-700" style={{ width: `${(li.into / li.need) * 100}%` }} /></div></div>
         </div>
         <button type="button" onClick={onSwitchStudent} className="btn-arcade flex items-center gap-2 bg-panel border-2 border-edge rounded-xl px-2.5 py-1.5 hover:border-neon/60" aria-label="Сменить ученика"><PlayerAvatar idx={state.profile?.avatar ?? 0} className="w-8 h-8" /><span className="font-extrabold text-sm text-white max-w-24 truncate">{state.profile?.name}</span></button>
+        {onFeedback && (
+          <button type="button" onClick={onFeedback} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/35 hover:text-neon hover:border-neon/60 flex items-center justify-center" aria-label="Сообщить о проблеме / Оставить отзыв" title="Отзыв">
+            <IconMail className="w-5 h-5" />
+          </button>
+        )}
         <button onClick={onSettings} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-neon hover:border-neon/60 flex items-center justify-center" aria-label="Настройки"><IconGear className="w-5 h-5" /></button>
         <button onClick={onExit} className="btn-arcade w-10 h-10 rounded-xl bg-panel border-2 border-edge text-white/60 hover:text-hot hover:border-hot/60 flex items-center justify-center" aria-label="Выйти"><IconX className="w-5 h-5" /></button>
       </div>
